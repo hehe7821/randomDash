@@ -1,0 +1,292 @@
+*{box-sizing:border-box}
+:root{--lime:#ceff35;--ink:#0a0e16;--edge:#ffffff24;--num:"Barlow Condensed",sans-serif;color:white;font:16px "Noto Sans KR Variable",sans-serif;letter-spacing:-.035em;background:#111c30}
+body,h1,h2,h4,p{margin:0}
+#stage,main{position:fixed;inset:0}
+main{overflow:auto;padding:clamp(20px,3vw,54px) 4vw;background:#030915a1;backdrop-filter:blur(8px)}
+button,input{font:inherit;letter-spacing:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;font-weight:750;transition:filter .15s,background .15s,transform .15s;padding:0}
+button:hover{filter:brightness(1.14)}
+button:active{transform:scale(.965)}
+button:disabled{cursor:default;opacity:.45}
+button:focus-visible,input:focus{outline:3px solid var(--lime);outline-offset:3px}
+svg{width:1.3em;height:1.3em;flex:none;stroke-width:2.3;vertical-align:middle}
+header,footer,.row,.tools,.online,.track,.brand,.people,.actions,.spectate,.heading,.stepper{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.tools{margin-left:auto;gap:9px}
+.icon{width:44px;height:44px;border-radius:50%;background:#0c162bc4;border:1px solid #ffffff47;backdrop-filter:blur(12px)}
+.icon:hover,.track:hover,.spectate button:hover{background:#26394a}
+.home main,.racing main{overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;backdrop-filter:none}
+.home main{background:linear-gradient(90deg,#030c1bdd 0%,#061427a1 28%,#07132233 52%,transparent 72%),linear-gradient(0deg,#040c1ccb,transparent 21%,transparent 81%,#10234247)}
+.online,.track,.tag,.live{font:italic 900 16px var(--num);letter-spacing:.08em}
+.online i,.progress i,.ranking i{height:9px;width:9px;display:inline-block;border-radius:50%;background:var(--lime);box-shadow:0 0 13px #caff3561}
+.online.off i{background:orange}
+.home footer button,.spectate button{font-size:14px}
+.home .track{padding:12px 15px;border-radius:6px;background:#0b142795;border:1px solid var(--edge);font:italic 900 16px var(--num)}
+.track span,em{color:var(--lime);font-style:inherit}
+.track b{height:13px;width:1px;background:#ffffff50}
+.hero{margin-left:4.2vw;width:max-content;position:relative;isolation:isolate;animation:arrive .55s ease-out}
+@keyframes arrive{from{opacity:0;translate:0 15px}}
+.logo{font:400 clamp(72px,min(8.6vw,13vh),170px)/.73 'Racing Sans One',sans-serif;letter-spacing:-.066em;transform:skew(-4deg) rotate(-4deg);transform-origin:left;text-shadow:0 .056em #091421,0 8px 20px #07101d33;user-select:none}
+.logo strong{font-size:1.46em;font-weight:400;color:var(--lime);position:relative;margin-left:-.04em}
+.logo strong:before{content:'';position:absolute;width:.64em;height:.29em;left:-.45em;top:.57em;background:linear-gradient(175deg,transparent 13%,var(--lime) 14% 32%,transparent 33% 48%,var(--lime) 49% 65%,transparent 66% 84%,var(--lime) 85%);transform:skew(-25deg);z-index:-1}
+.menu{display:grid;gap:14px;width:90%;margin-top:clamp(32px,6vh,82px)}
+.primary,.secondary{font-size:18px;min-height:54px;padding:12px 24px;border-radius:8px;background:var(--lime);color:var(--ink);font-weight:900}
+.secondary{color:white;background:#101c2edb;border:1px solid #ffffff78;backdrop-filter:blur(14px)}
+.menu button{border-radius:6px;height:clamp(56px,8vh,86px);font-size:clamp(18px,1.65vw,30px);justify-content:flex-start;padding:0 8%;transform:skew(-9deg);box-shadow:0 6px 20px #0003;gap:17px}
+.menu button svg{transform:skew(9deg)}
+.menu button svg:last-child{margin-left:auto;width:1em}
+.menu button.secondary{margin-left:-12px;margin-right:12px}
+.home main{overflow-y:auto}
+.nickname{display:flex;align-items:center;gap:10px;padding:0 6%;height:clamp(44px,6vh,60px);transform:skew(-9deg);border:1px solid #ffffff54;border-radius:6px;background:#091427d9;backdrop-filter:blur(14px);white-space:nowrap;color:#d5dfed;cursor:text}
+.nickname>*{transform:skew(9deg)}
+.nickname input{width:0;min-width:0;flex:1;background:none;border:none;color:white;font-size:16px;font-weight:800;outline:none}
+.nickname input::placeholder{font-size:14px;font-weight:500;color:#a2b0c5}
+.nickname svg:last-child{width:15px;color:var(--lime)}
+.nickname:focus-within{border-color:var(--lime)}
+.hero{max-width:84vw}
+.menu button:hover{transform:skew(-9deg) translateX(6px)}
+.menu button:active{transform:skew(-9deg) scale(.97)}
+dialog,.panel{color:white;background:linear-gradient(145deg,#162337f5,#0b101cf7);border:1px solid #ffffff2b;border-radius:18px;padding:clamp(20px,2vw,36px);box-shadow:0 14px 60px #0004}
+dialog{width:min(420px,93vw)}
+dialog::backdrop{background:#040917aa;backdrop-filter:blur(8px)}
+dialog form{margin-top:20px}
+dialog .primary{width:100%}
+input[type=text]{display:block;width:100%;margin:10px 0 16px;background:#060b15;border:1px solid #ffffff36;border-radius:8px;padding:12px}
+.joincode{font-size:28px;text-align:center;font-weight:900;letter-spacing:.2em}
+label,h4{font-size:14px;font-weight:700}
+ol{padding-left:20px;line-height:1.7;color:#d3deef;font-size:15px}
+li{padding:5px 0}
+li::marker{color:var(--lime);font-weight:800}
+dialog .icon{border:none}
+.upload{cursor:pointer;display:grid;justify-items:center;gap:12px;color:var(--lime)}
+.upload img{width:110px;height:110px;object-fit:cover;border-radius:50%}
+[data-reset]{font-size:13px;color:#b5bed0;display:block;margin:10px auto 18px}
+#toast:not(:empty){position:fixed;left:50%;bottom:6%;transform:translateX(-50%);background:#121a2c;border:1px solid #95accc;padding:14px 21px;color:white;border-radius:9px;z-index:10;font-size:14px;width:max-content;max-width:90vw}
+p.error{color:#ffa082}
+.brand{font:30px/.9 'Racing Sans One';letter-spacing:-.05em;gap:5px}
+.brand i{width:19px;height:21px;background:linear-gradient(90deg,var(--lime) 0 25%,transparent 25% 40%,var(--lime) 40%);transform:skew(-22deg);margin-right:4px}
+.lobbygrid{max-width:1060px;margin:3vh auto 0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}
+h2{font-size:23px;font-weight:900}
+h2 em{font:italic 900 21px var(--num);margin-left:5px}
+.panel p,dialog p,small,.people{font-size:14px;color:#aebed4;line-height:1.65;margin:10px 0 20px;word-break:keep-all}
+.panel>small{font-size:12px;display:block;margin:14px 0 0}
+.people{grid-column:1/-1;justify-content:start;gap:16px;background:#0c1728ea;border:1px solid var(--edge);padding:13px 20px;border-radius:14px;margin:0}
+.people h4,.people li,.rosterbar,.myHearts{display:flex;align-items:center;gap:7px}
+.people h4{flex:none;color:#e8f0ff}
+.people ul{display:flex;flex-wrap:wrap;gap:7px;padding:0;margin:0;max-height:120px;overflow:auto;scrollbar-width:thin;min-width:0}
+.people li{max-width:100%;border-radius:7px;background:#ffffff11;color:white;padding:5px 11px;font-weight:650}
+.people bdi{overflow-wrap:anywhere}
+.people b{font-size:11px;white-space:nowrap;color:#d2e2fe}
+.people .owner{background:#ceff3514}
+.owner svg,.owner b{color:var(--lime)}
+.owner svg{width:15px}
+dialog .people{display:block;margin-top:18px;padding:12px}
+dialog .people ul{margin-top:10px;max-height:50vh}
+.rosterbar{font-size:14px;color:#c6d1df;flex-wrap:wrap;margin:15px 0 19px}
+.editSwitch i{display:block;background:#53617a;border-radius:14px;padding:3px;width:35px}
+.editSwitch i:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s}
+.editSwitch[aria-checked=true] i{background:var(--lime)}
+.editSwitch[aria-checked=true] i:before{transform:translateX(15px);background:var(--ink)}
+.myHearts{font-weight:750;color:#ff89a6;font-variant-numeric:tabular-nums}
+.myHearts svg{fill:currentColor;width:16px}
+.identity:disabled{opacity:1;filter:none;transform:none}
+.add,.rules button,.leave,.heart,.actions button,.stepper button{font-size:14px;border-radius:7px;padding:10px 13px;background:#ffffff12}
+.add{color:var(--lime)}
+.roster,.list{display:grid;gap:8px;overflow:auto;max-height:52vh;scrollbar-width:thin;scrollbar-color:#536377 transparent}
+.identity,.code,.rankInfo{display:flex;align-items:center;gap:12px}
+article,.resultrow,.players{min-width:0}
+article{padding:10px 12px;border-radius:10px;background:#ffffff0c;border:1px solid #ffffff0c;border-left:4px solid var(--team)}
+.supporters{margin:8px 0 1px;display:flex;align-items:center;flex-wrap:wrap;gap:5px;color:#d8e3f2;font-size:12px;font-weight:600}
+.supporters b{font:inherit;color:#ff91ab;padding-right:3px}
+.supporters bdi{padding:3px 8px;border-radius:5px;background:#ffffff10;overflow-wrap:anywhere}
+.supporters .mine{background:#ff628023;color:#ffa8bd}
+article.inactive{border-color:#62708a;background:transparent}
+.inactive .identity{opacity:.55}
+.identity{text-align:left;min-width:0}
+.identity span,.resultrow strong{min-width:0}
+.identity strong,.resultrow strong,.ranking button span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.identity svg{font-size:11px;color:#aebed4}
+.identity small{margin:0;display:block;font-size:12px}
+.identity img,.resultrow img{width:46px;height:46px;object-fit:cover;border-radius:50%;border:3px solid var(--team)}
+.actions{gap:7px}
+.actions button{padding:9px;color:#b6c3d9}
+.actions .picked{color:#ff6a91;background:#ff306323}
+.picked svg{fill:currentColor}
+.actions .check{box-shadow:inset 0 0 0 1px #ffffff50;color:transparent}
+.actions .on{color:var(--ink);background:var(--lime)}
+.actions [data-act=remove]{background:none}
+.rules button:hover,.actions button:hover,.add:hover,.code:hover,.leave:hover{box-shadow:inset 0 0 0 1px #ffffff80}
+.tag{font:800 14px 'Noto Sans KR Variable';color:var(--lime);letter-spacing:0;background:#cbff3112;padding:5px 12px;border-radius:5px}
+.code,.rules,.stepper{margin:9px 0 21px;width:100%}
+.code{letter-spacing:.085em;font:italic 900 36px var(--num);letter-spacing:.08em;background:#070c17;padding:9px 15px;border-radius:10px;justify-content:space-between}
+.code svg{width:20px;color:var(--lime)}
+.rules{display:flex;gap:6px;margin-bottom:10px}
+.rules button{flex:1}
+.rules .sel{box-shadow:inset 0 0 0 1px var(--lime);color:var(--lime);background:#cbff3110}
+.stepper{font:italic 900 23px var(--num)}
+.stepper button{height:34px;border:none}
+.heartRule{border-top:1px solid var(--edge);padding-top:14px}
+.heartRule .stepper{font:800 16px 'Noto Sans KR Variable';width:auto;margin:0;gap:8px}
+.heartRule span{min-width:38px;text-align:center}
+.heartRule .icon{width:36px}
+aside h4{margin-top:13px}
+.heartRule h4{margin:0}
+aside .start,aside .leave{width:100%}
+aside .leave{background:none;margin-top:10px}
+.results main{display:grid;place-items:center}
+.results .panel{width:min(620px,100%);min-width:0}
+.rematch{width:100%}
+.resultActions{margin-top:12px;flex-wrap:wrap;gap:8px}
+.resultActions .leave{padding:9px 10px;font-size:13px;gap:6px}
+h1{color:var(--lime);font-size:28px;margin:10px 0 22px;overflow-wrap:anywhere}
+.resultrow{background:#ffffff0a;padding:9px 13px;border-radius:10px;font-weight:700;font-variant-numeric:tabular-nums}
+.resultrow.selected{background:#cfff371a;color:var(--lime)}
+.rankInfo b{font:italic 900 23px var(--num)}
+.resultrow span{margin-left:auto;font-size:13px;color:#adc2e0;white-space:nowrap}
+.resultrow img{width:36px;height:36px}
+.resultrow em{flex:none;font-size:13px}
+.racing main{padding:22px 2.5vw;background:linear-gradient(0deg,#030a19aa,transparent 23%,transparent 84%,#09152166)}
+.racebar,.spectate,.ranking,#event:not(:empty){background:#071022e6;box-shadow:0 6px 20px #07162030;border:1px solid var(--edge);border-radius:9px}
+.racebar{display:flex;align-items:center;padding:10px 18px;gap:16px;font:italic 900 20px var(--num)}
+.live{background:#ff3547;padding:4px 9px;border-radius:4px;white-space:nowrap;font-size:14px}
+.progress{height:6px;position:relative;flex:1;margin:17px 10px 0 0;background:linear-gradient(to right,#ffffff44 var(--base),transparent var(--base));border-radius:4px}
+.covered{background:var(--lime);height:100%;position:relative;z-index:1}
+.extension{position:absolute;inset:0 auto 0 var(--base);width:calc(var(--gate) - var(--base));background:repeating-linear-gradient(-55deg,#ff9d42 0 5px,#ff6532 5px 9px)}
+.extended .extension:before{content:'';position:absolute;left:0;top:-4px;height:14px;border-left:2px dashed white;z-index:2}
+.finishMark{position:absolute;left:var(--gate);bottom:0;display:flex;align-items:center;gap:6px;transform:translateX(-100%);padding-bottom:12px;font:italic 900 16px/1 var(--num);white-space:nowrap}
+.extended .finishMark{color:#ffb359}
+.checker{width:16px;height:12px;background:repeating-conic-gradient(white 0 25%,#101526 0 50%) 0 0/8px 8px;box-shadow:0 0 0 1px #ffffff6b}
+.finishMark:after{content:'';position:absolute;right:-1px;bottom:-3px;height:28px;width:2px;background:currentColor}
+.remaining{display:grid;justify-items:end;font:600 11px 'Noto Sans KR Variable';color:#b7c7df}
+.remaining b{font:italic 900 20px/1 var(--num);color:white}
+.endRace{position:absolute;top:90px;right:2.5vw;z-index:2;padding:9px 14px;gap:7px;border-radius:8px;font-size:14px;background:#131726ed;border:1px solid #ffffff52}
+.endRace[hidden]{display:none}
+.endRace svg{color:#ff838b}
+.endRace:hover{background:#622635}
+.endChoices{display:grid;gap:10px}
+.endChoices+p{margin-bottom:0}
+.progress i{position:absolute;transform:translate(-50%,-50%);top:50%;width:15px;height:15px;border:2px solid #fff;z-index:3}
+#meters{min-width:50px;text-align:right}
+.ranking{position:absolute;left:2.5vw;top:90px;min-width:165px;padding:10px;max-height:calc(100% - 180px);overflow-y:auto;scrollbar-width:thin;z-index:2}
+.heading{font:italic 900 22px var(--num);color:var(--lime);padding:0 6px 8px}
+.heading b{color:white}
+.ranking button{width:100%;display:flex;justify-content:start;gap:8px;padding:4px 7px;font-size:14px;border-radius:4px}
+.ranking button:hover,.ranking .focused{background:#ffffff30}
+.ranking button b{font:italic 900 18px var(--num);width:18px}
+.ranking button span{max-width:128px}
+.ranking button svg{margin-left:auto;color:#ff9cbb}
+.spectate{gap:0}
+.spectate button{height:43px;background:none;border:none;box-shadow:none;backdrop-filter:none;border-radius:8px}
+.spectate [data-act=auto]{padding:0 10px;max-width:190px;overflow:hidden;white-space:nowrap}
+#count,#event{position:absolute;left:50%;transform:translate(-50%,-50%);pointer-events:none;text-align:center}
+#count{top:46%;font:italic 900 min(22vw,25vh) var(--num);text-shadow:4px 5px #071022,0 7px 32px #0007;color:var(--lime)}
+#event{bottom:3%;font-weight:850;font-size:clamp(15px,1.45vw,26px);width:max-content;max-width:64%;line-height:1.85}
+#event:not(:empty){padding:8px 18px}
+#event b{color:var(--lime);margin-right:8px}
+#event b.boss{color:#ff688b}
+#event em{font:italic 900 20px var(--num);margin-left:4px}
+#labels span{position:absolute;background:#081328dc;border-left:4px solid var(--team);padding:3px 9px;border-radius:5px;font-size:13px;font-weight:800;transform:translate(-50%,-100%);pointer-events:none;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:880px){
+ .lobbygrid{grid-template-columns:minmax(0,1fr);margin:22px auto}
+ .roster{max-height:46vh}
+ #event{bottom:10%}
+}
+@media(max-width:650px){
+ main{padding:20px 5vw}
+ .hero{margin-left:6vw}
+ .home main{background:linear-gradient(90deg,#071427a6,transparent),linear-gradient(0deg,#040c1cba,transparent 78%)}
+ .logo{font-size:min(17vw,11vh)}
+ .menu{width:100%}
+ .nickname{padding:0 12px;gap:6px;font-size:13px}
+ .nickname input::placeholder{font-size:12px}
+ .people{padding:10px;gap:8px;align-items:start;flex-direction:column}
+ .people ul{max-height:95px}
+ .people li{font-size:13px;padding:4px 8px}
+ .rosterbar{font-size:12px}
+ .editSwitch{gap:6px}
+ .menu button{height:55px}
+ .icon{width:37px;height:37px}
+ .brand{font-size:21px}
+ .online,.home .track{font-size:13px}
+ .home .track{gap:7px;padding:10px}
+ .home .tools [data-act=help]{display:none}
+ .panel{padding:16px}
+ h2{font-size:19px}
+ .panel p,dialog p{font-size:13px}
+ .identity,article>.row,.actions,.tools,.rankInfo{gap:5px}
+ .identity img{width:34px;height:34px}
+ .identity,.resultrow{font-size:14px}
+ .actions button{padding:7px;font-size:12px}
+ article{padding:9px 6px}
+ .resultrow{gap:6px;padding:8px}
+ .racing main{padding:10px}
+ .racebar{gap:8px;padding:8px;font-size:16px}
+ .ranking{min-width:100px;top:64px;left:10px;padding:5px;max-height:35%}
+ .heading{font-size:16px}
+ .ranking button{font-size:11px;padding:2px 4px;gap:4px}
+ .ranking button span{max-width:66px}
+ .ranking button b{font-size:14px;width:12px}
+ .spectate [data-act=auto]{max-width:125px}
+ .spectate button{height:36px;width:auto;padding:0 6px;font-size:12px}
+ #event{bottom:7%;max-width:92vw;font-size:13px}
+ #event:not(:empty){padding:5px 10px}
+}
+@media(max-height:560px) and (orientation:landscape){
+ main{padding:10px 3vw}
+ .logo{font-size:11vh}
+ .menu{gap:8px;width:max(180px,90%)}
+ .menu{margin-top:18px}
+ .nickname{height:32px;padding:0 8px;gap:6px;font-size:12px}
+ .nickname svg:last-child{display:none}
+ .nickname input::placeholder{font-size:12px}
+ .menu button{height:41px;min-height:0;font-size:16px}
+ .icon{height:34px;width:34px}
+ .hero{margin-left:7vw}
+ .home .track{padding:6px}
+ .ranking{top:68px;max-height:54%}
+ .racing main{padding:8px 12px}
+ #event{bottom:0;max-width:46%;font-size:13px}
+}
+.home .tools [data-act=help]{display:none}
+@media(max-height:560px) and (orientation:landscape){
+ .racebar{padding:5px 10px}
+ .ranking{top:55px;min-width:126px;padding:5px}
+ .ranking button{font-size:12px;padding:2px 4px}
+ #event{bottom:6px;transform:translateX(-50%);max-width:50%;font-size:12px}
+ #event:not(:empty){padding:3px 9px}
+ #event em{font-size:14px}
+ #labels span{font-size:11px;padding:2px 5px}
+}
+#glare{pointer-events:none;position:absolute;inset:0;opacity:0;background:radial-gradient(ellipse at 50% 38%,#fffef6 12%,#fff4ac 44%,#ff9d3d80 100%);backdrop-filter:blur(5px)}
+.racing .racebar,.racing footer,#event{z-index:1}
+.victims{font-size:.78em;color:#d9e3f5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(prefers-reduced-motion:reduce){#glare{background:#ffdb735c;backdrop-filter:none}}
+@media(max-width:520px){
+ .results .tools [data-act=full],.results .tools [data-act=help]{display:none}
+ .results .panel>.row{gap:6px}
+}
+.volume-box{position:fixed;z-index:12;width:min(242px,90vw);padding:14px 18px 10px;color:white;background:#0b1426f7;border:1px solid #ffffff40;border-radius:12px;box-shadow:0 10px 26px #0005}
+.volume-box span{display:flex;justify-content:space-between;align-items:center}
+.volume-box output{color:var(--lime);font-variant-numeric:tabular-nums}
+.volume-box input{display:block;width:100%;height:28px;margin:7px 0 0;cursor:pointer;accent-color:var(--lime);touch-action:pan-y}
+.volume-box input:focus:not(:focus-visible){outline:none}
+@media(max-width:650px){
+ .tools .icon{width:32px;height:32px;font-size:14px}
+ .lobby header,.racing footer{gap:5px}
+ .lobby header .brand{font-size:17px;gap:3px}
+ .racing .spectate [data-act=auto]{max-width:105px;padding:0 4px}
+ .results .panel>.row{flex-wrap:wrap}
+}
+@media(max-width:380px){
+ .racing footer{align-items:flex-end;flex-direction:column-reverse}
+ .racing .spectate{align-self:flex-start}
+ .lobby header{flex-wrap:wrap}
+}
+@media(max-width:650px),(max-height:560px) and (orientation:landscape){
+ .racing .ranking,.endRace{top:72px}
+ .endRace{right:10px;padding:7px 10px;gap:4px;font-size:12px}
+ .remaining b{font-size:17px}
+ .finishMark{font-size:14px}
+ .progress{margin-right:3px}
+ .progress i{width:12px;height:12px}
+ .live{font-size:12px;padding:4px 6px}
+}

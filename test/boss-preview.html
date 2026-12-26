@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>보스 연출 확인</title>
+<style>body{margin:0;background:#111}nav{position:fixed;top:10px;left:10px;color:white;background:#182433;padding:8px}button{margin-right:6px}</style>
+<div id="scene"></div>
+<nav><input aria-label="시간" type="range" min="26" max="33" step=".05" value="28"></nav>
+<script type="module">
+import {stage} from '../src/stage.ts'
+import {simulate,bossNames,palette} from '../src/race.ts'
+const engine=stage(document.querySelector('#scene'))
+const time=document.querySelector('input')
+let sim
+function show(){
+ const t=Number(time.value)
+ engine.render(t,t,sim.frame(t))
+}
+for(const [attack,name] of bossNames.entries()){
+ const button=document.createElement('button')
+ button.textContent=name
+ document.querySelector('nav').append(button)
+ button.onclick=()=>{
+   let seed=0
+   do { sim=simulate(1291*++seed,6) } while(sim.attack!==attack)
+   engine.begin(sim,palette.slice(0,6).map((color,i)=>({id:String(i),name:String(i),color,active:true,rev:0})))
+   show()
+ }
+}
+time.oninput=show
+window.onresize=show
+document.querySelector('button').click()
+</script>
