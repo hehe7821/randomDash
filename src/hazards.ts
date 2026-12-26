@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-import type {Obstacle} from './race'
+import {stormSeconds,trapSeconds,type Obstacle} from './race'
 type Hazard = Obstacle & {x:number}
 const tau = Math.PI*2
 const ink = 0x181529, cyan = 0x00faff, mud = 0x744328
@@ -90,6 +90,7 @@ export function createHazards(scene:T.Scene) {
   const glossy=new T.MeshPhongMaterial({shininess:54,specular:0x555549})
   const light=new T.MeshBasicMaterial({toneMapped:false})
   const transparent=new T.MeshBasicMaterial({transparent:true,opacity:.31,depthWrite:false})
+  const haze=new T.MeshBasicMaterial({transparent:true,opacity:.084,depthWrite:false})
   const pose=new T.Object3D(), color=new T.Color()
   const pools:T.InstancedMesh[]=[]
   let x0=0,z0=0
@@ -121,6 +122,59 @@ export function createHazards(scene:T.Scene) {
   const halo=pool(new T.TorusGeometry(1,.038,5,32).rotateX(-Math.PI/2),light,160)
   const block=pool(new T.BoxGeometry(),light,320)
   const arrow=pool(chevron(),light,64)
+  const grit=pool(new T.BoxGeometry(),transparent,680)
+  const dust=pool(new T.IcosahedronGeometry(1,1),haze,52)
+  const fang=pool(new T.ConeGeometry(1,1,7),glossy,128)
+
+  function antlion(age:number,dodged:boolean,offset:number){
+    // Concentric sand shelves converge on a dark burrow. The jaws lunge
+    // up on contact, then travel a short way with the trapped runner.
+    const grab=dodged?0:T.MathUtils.smoothstep(age,-.16,.1)*(1-T.MathUtils.smoothstep(age,trapSeconds-.15,trapSeconds+.14))
+    const reach=grab*Math.max(0,offset)
+    for(let i=0;i<5;i++){
+      const radius=.88-i*.126
+      ball([0x9d4825,0xe0a34e,0xb4682c,0x74341b,0x461c1b][i],0,.033+i*.023,-1.5,radius,.051,radius*3)
+    }
+    for(let i=0;i<18;i++){
+      const u=fract(age*1.26+i*.619),a=i*2.4+age*5,r=.3+.55*u
+      block(i%2?0xffdd88:0xbc6522,Math.cos(a)*r,.15+(.1+grab*.75)*Math.sin(u*Math.PI),-1.5+Math.sin(a)*r*2.72,.065,.05,.102,u,a,age)
+    }
+    const y=.25+.043*Math.sin(age*12)+grab*.34,z=-.39-reach
+    ball(0x61212a,0,y,z,.55,.37,.52)
+    ball(0xb8421c,0,y+.09,z-.14,.52,.315,.39)
+    for(const s of [-1,1]){
+      ball(0x351727,s*.245,y+.135,z-.49,.18,.135,.116)
+      flare(0xffd51d,s*.245,y+.14,z-.591,.105,.055,.043)
+      ball(0x241323,s*.23,y+.14,z-.63,.024,.052,.021)
+      const spread=.62-grab*.23
+      ball(0x532029,s*.5,y-.04,z+.24,.14,.135,.33)
+      fang(0xffe4a3,s*spread,y+.27,z+.38,.143,.79,.135,.19,0,s*(.14+grab*.44))
+      for(let j=0;j<3;j++)fang(0xffbe5a,s*.53,y+.05,z-j*.24,.083,.36,.09,-.32,0,-s*1.14)
+    }
+  }
+
+  function storm(age:number){
+    // One shared gust spanning every lane. Thin streaks and dust move
+    // across the road, leaving enough contrast to follow the runners.
+    x0=0
+    for(let i=0;i<224;i++){
+      const u=fract(i*.618+age*(.7+.063*(i%6))),x=u*43-21.5
+      const z=3-fract(i*.347)*36
+      const y=.22+fract(i*.754)*3.85+.36*Math.sin(x*.3+i+age*3)
+      grit(i%3?0xffecb4:0xce7431,x,y,z,.39+(i%11)*.35,.032+(i%3)*.021,.05,0,.1,.11*Math.cos(i+age))
+    }
+    for(let i=0;i<48;i++){
+      const x=fract(i*.618+age*.46)*48-24
+      dust(i%2?0xffb53e:0xf48925,x,.35+(i%7)*.5,2-fract(i*.37)*33,4.4,1.2+(i%3)*.34,3.1)
+    }
+    for(const s of [-1,1]){
+      for(let j=0;j<3;j++){
+        const z=-j*13
+        block(0x45232d,s*11.42,1.64,z,.1,3.2,.1)
+        for(let k=0;k<6;k++)block(k%2?0xff591e:0xfff6c3,s*11.42+.18+k*.33,3.15+Math.sin(age*11-k)*.09,z,.34,.415-k*.048,.4-k*.04)
+      }
+    }
+  }
 
   function landMine(age:number,dodged:boolean) {
     disk(ink,.035,.041,.092,.852,1,.835)
@@ -222,8 +276,9 @@ export function createHazards(scene:T.Scene) {
     }
   }
 
-  function update(time:number){
+  function update(time:number,distances:number[]){
     for(const mesh of pools) mesh.count=0
+    let blowing=false
     for(const h of list){
       const age=time-h.at
       if(age< -14 || age>3.4) continue
@@ -231,6 +286,17 @@ export function createHazards(scene:T.Scene) {
       z0=-h.distance
       if(h.kind==='mine') landMine(age,h.dodged)
       else if(h.kind==='swamp') swamp(age,h.dodged)
+      else if(h.kind==='antlion')antlion(age,h.dodged,distances[h.who]-h.distance)
+      else if(h.kind==='storm'){
+        if(!blowing){storm(time);blowing=true}
+        if(age>=0&&age<stormSeconds&&!h.dodged){
+          x0=h.x
+          for(let j=0;j<14;j++){
+            const u=fract(j*.618+age*2.7)
+            grit(0xfff3cf,u*3-1.6,.24+j%6*.24,h.distance-distances[h.who]+u*1.6,.57,.09,.08,0,.54)
+          }
+        }
+      }
       else boost(age)
     }
     for(const mesh of pools) {
@@ -257,7 +323,7 @@ export function createHazards(scene:T.Scene) {
       mesh.dispose()
       mesh.geometry.dispose()
     }
-    for(const material of [matte,glossy,light,transparent]) material.dispose()
+    for(const material of [matte,glossy,light,transparent,haze]) material.dispose()
   }
   return {set,update,clear,dispose}
 }

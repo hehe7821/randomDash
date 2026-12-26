@@ -6,8 +6,9 @@ import {io} from 'socket.io-client'
 import {createElement,Plus,LogIn,ArrowUpRight,Volume2,VolumeX,Maximize,Minimize,CircleHelp,Video,ChevronLeft,ChevronRight,Copy,Users,Flag,LogOut,Trash2,Pencil,Heart,Check,Play,X,Camera,Trophy,Zap,Skull,RotateCcw,ImagePlus, type IconNode} from 'lucide'
 import {faceCanvas} from './runner'
 import {stage,type Frame} from './stage'
-import {attacks,bossNames,bossImpact,simulate,skillTime,terrainNames,nicknameLimit,initialGoal,extendedGoal,type Profile,type Room,type Runner} from './race'
+import {attacks,bossNames,bossImpact,simulate,skillTime,terrainNames,nicknameLimit,initialGoal,extendedGoal,tracks,stormSeconds,type Profile,type Room,type Runner} from './race'
 import {skills} from './effects'
+import {duelCaption} from './duels'
 import {muted,play,toggleSound,audioScreen,running,getVolume,setVolume,type Channel} from './sound'
 import {Music2,AudioLines,UserRound,Crown} from 'lucide'
 
@@ -85,6 +86,7 @@ function screen(name:Parameters<typeof audioScreen>[0],html:string){
 let nickname=''
 try{nickname=sessionStorage.getItem('dash-nickname')||''}catch{}
 function home(){
+ engine?.select('coast')
  screen('home',`<header><div class="online"><i></i><span></span></div>${utilities()}</header>
  <section class="hero">
  <div class="logo" aria-label="Random Dash"><div>RANDOM</div><strong>DASH</strong></div>
@@ -115,6 +117,7 @@ function members(r:Room){
 }
 function lobby(){
  const r=room!,mine=host(),editable=canEdit(),n=r.players.filter(p=>p.active).length
+ engine?.select(r.track)
  const picks=r.votes[socket.id!]??[]
  const pos=$('.roster')?.scrollTop||0
  const memberPos=$('.people ul')?.scrollTop||0
@@ -131,7 +134,12 @@ function lobby(){
  }).join('')
  screen('lobby',`<header>${brand}${utilities()}</header><div class="lobbygrid">
  ${members(r)}
- <section class="panel players"><div class="row"><h2>선수 명단 <em>${n} / 12</em></h2>${editable?`<button data-act="add" class="add" ${r.players.length>=12?'disabled':''}>${icon(Plus)} 선수 추가</button>`:''}</div>
+ <section class="panel players">
+ <div class="row"><h2>경기장</h2>${mine?'':'<span class="trackHint">방장이 선택해요</span>'}</div>
+ <div class="tracks" role="group" aria-label="경기장 선택">${Object.entries(tracks).map(([key,title])=>
+   `<button data-act="track" data-id="${key}" aria-pressed="${r.track===key}" ${mine?'':'disabled'}>
+   <strong>${title}</strong><span>${key==='desert'?'모래바람 · 개미귀신':'지뢰 · 진흙 늪'}</span>${r.track===key?icon(Check):''}</button>`).join('')}</div>
+ <div class="row"><h2>선수 명단 <em>${n} / 12</em></h2>${editable?`<button data-act="add" class="add" ${r.players.length>=12?'disabled':''}>${icon(Plus)} 선수 추가</button>`:''}</div>
  <div class="row rosterbar">
  ${mine?`<button data-act="allowEdits" role="switch" aria-checked="${r.allowEdits}" class="editSwitch"><i></i>참가자도 선수 편집</button>`:`<span>${editable?'참가자도 편집 가능':'방장만 편집 가능'}</span>`}
  <span class="myHearts">${icon(Heart)} 내 하트 ${picks.length} / ${r.heartLimit}</span></div>
@@ -155,7 +163,7 @@ function lobby(){
 function raceScreen(){
  const r=room!
  dialog.close()
- sim=simulate(r.race!.seed,r.players.filter(p=>p.active).length)
+ sim=simulate(r.race!.seed,r.players.filter(p=>p.active).length,r.track)
  entrants=r.players.filter(p=>p.active).map(p=>({
    ...p,name:profile(p).name,photo:profile(p).photo||face(r.players.indexOf(p))
  }))
@@ -180,21 +188,22 @@ function spectator(id:number){
 }
 function hud(t:number,f:Frame){
  const s=sim!,lead=f.distances[f.ranks[0]]
- const ev=watched<0?f.spotlight:f.active.find(e=>e.who===watched)
- const hazard=watched<0?f.incident:s.hazards.find(h=>h.who===watched&&t>=h.at-1.4&&t<h.at+1.5)
+ const ev=watched<0?f.spotlight:f.interaction?.target===watched?f.interaction:f.active.find(e=>e.who===watched)
+ const hazard=watched<0?f.incident:s.hazards.find(h=>h.who===watched&&t>=h.at-1.4&&t<h.at+(h.kind==='storm'?stormSeconds:1.5))
  const count=t<0?(t<-3?'READY':String(Math.ceil(-t))):t<.85?'GO!':''
  if($('#count').textContent!==count)$('#count').textContent=count
  const reached=hazard&&t>=hazard.at
  const impact=t-bossImpact
  const bossCue=(impact<0?['solarCharge','octopus','ufo'] as const:['sun','ink','blast'] as const)[s.attack]
- const cue=count||(f.boss?bossCue:ev?'skill'+ev.skill:reached?(hazard.dodged?'jump':hazard.kind):'')
+ const terrainCue=hazard?.kind==='storm'?'jump':hazard?.dodged?'jump':hazard?.kind==='antlion'?'blast':hazard?.kind
+ const cue=count||(f.boss?bossCue:ev?'skill'+ev.skill:reached?terrainCue!:'')
  if(s.attack===0){
    const intensity=Math.max(0,Math.min(1,(impact+.32)/.48,(.62-impact)/.46))
    $('#glare').style.opacity=String(intensity*(watched>=0&&s.targets.includes(watched)?.94:.72))
  }
  if(lastCue!==cue){
    lastCue=cue
-   if(cue)play(count?count==='GO!'?'go':'count':f.boss?bossCue:ev?'boost':hazard!.dodged?'jump':hazard!.kind)
+   if(cue)play(count?count==='GO!'?'go':'count':f.boss?bossCue:ev?'boost':terrainCue!)
  }
  const track=$('.progress')
  const extended=f.gate>initialGoal
@@ -211,7 +220,7 @@ function hud(t:number,f:Frame){
  f.ranks.forEach(i=>{
    marks[i].style.left=Math.min(f.gate,f.distances[i])/extendedGoal*100+'%'
    const pt=f.gateShot?null:engine?.point(i)
-   const hide=!pt||pt.y<90||f.active.some(e=>e.who===i)||
+   const hide=!pt||pt.y<90||f.active.some(e=>e.who===i||e.target===i)||
     (Math.abs(pt.x-innerWidth/2)<innerWidth*.14&&Math.abs(pt.y-innerHeight/2)<innerHeight*.22)||
     spots.some(p=>Math.abs(p.x-pt.x)<110&&Math.abs(p.y-pt.y)<27)
    labels[i].hidden=hide
@@ -228,13 +237,17 @@ function hud(t:number,f:Frame){
  let note=''
  if(f.gateShot)note=`<b>${icon(Flag)} 결승선 이동</b> ${initialGoal}m → ${extendedGoal}m <em>+80m</em>`
  else if(f.boss)note=`<b class="boss">${icon(Skull)} ${bossNames[s.attack]}</b> ${attacks[s.attack]}<div class="victims">${s.targets.map(i=>esc(entrants[i].name)).join(' · ')}</div>`
+ else if(ev&&ev.target>=0)note=`<b>${icon(Zap)} ${skills[ev.skill]}</b> ${duelCaption(ev.skill,t-ev.start)}<div class="victims">${esc(entrants[ev.who].name)} → ${esc(entrants[ev.target].name)}</div>`
  else if(ev)note=`<b>${icon(Zap)} ${esc(entrants[ev.who].name)}</b> ${skills[ev.skill]} <em>${Math.ceil(skillTime-t+ev.start)}s</em>`
  else if(watched<0&&f.row&&f.row.kind!=='pad'){
    const cleared=f.row.lanes.filter(h=>h.at<=t&&h.dodged).length
-   note=`<b>${f.row.kind==='mine'?'지뢰밭':'진흙 늪'}</b> ${reached?'점프 성공 '+cleared+' / '+entrants.length:'전 레인 점프 도전'}`
+   const titles={mine:'지뢰밭',swamp:'진흙 늪',storm:'모래바람',antlion:'개미귀신'}
+   const wind=f.row.kind==='storm'
+   const prompt=wind?'자세를 낮춰 버티기':'전 레인 점프 도전'
+   note=`<b>${titles[f.row.kind]}</b> ${reached?(wind?'버티기 성공 ':'점프 성공 ')+cleared+' / '+entrants.length:prompt}`
  }else if(hazard&&reached){
    const good=hazard.kind==='pad'||hazard.dodged
-   note=`<b class="${good?'':'boss'}">${icon(good?Zap:Skull)} ${esc(entrants[hazard.who].name)}</b> ${hazard.dodged?'점프 성공!':terrainNames[hazard.kind]}`
+   note=`<b class="${good?'':'boss'}">${icon(good?Zap:Skull)} ${esc(entrants[hazard.who].name)}</b> ${hazard.dodged?(hazard.kind==='storm'?'모래바람 버티기 성공!':'점프 성공!'):terrainNames[hazard.kind]}`
  }
  if($('#event').innerHTML!==note)$('#event').innerHTML=note
 }
@@ -320,9 +333,10 @@ document.addEventListener('click',async e=>{
  else if(act==='help')modal('게임 방법',`<ol><li>닉네임을 정하고 방을 만들거나 6자리 코드로 참가하세요. 비워 두면 게스트 이름이 붙어요.</li>
  <li>방장이 참가자 편집을 허용하면 함께 선수를 추가·삭제하고 이름, 사진, 출전 여부를 바꿀 수 있어요. 2~12명이 출전합니다.</li>
  <li>방장이 정한 하트 수만큼 서로 다른 선수를 응원하세요. 다시 누르면 취소돼요. 한도가 줄면 최근에 준 하트부터 남아요. 응원은 결과에 영향을 주지 않아요.</li>
- <li>지뢰와 늪은 모든 레인에 등장해요. 선수마다 50% 확률로 자동 점프합니다. 실패하면 지뢰에 튕기거나 늪에서 느려져요. 파란 발판은 가속!</li>
+ <li>방장이 경기장을 선택해요. 해안 서킷은 지뢰와 진흙 늪, 황금 사막은 모래바람과 개미귀신이 등장해요. 선수마다 50% 확률로 자동 회피하고, 파란 발판은 속도를 높여 줘요.</li>
  <li>경기마다 보스 한 명이 등장합니다. 문어는 먹물로 감속시키고 우주선은 뒤로 날려요. 태양은 태양권으로 시야를 가려 감속시키고 결승선을 80m 미룹니다.</li>
  <li>선두가 약 70%를 달리면 무작위로 뽑힌 1명이 15초짜리 필살기를 써요. 나머지 선수도 각자 25% 확률로 발동해요. 순위표에서 선수를 누르면 집중 관전할 수 있어요.</li>
+ <li>공격형 필살기는 한 경기에 최대 한 번 등장해요. 자석으로 선두를 끌어당기거나, 앞사람 등을 밟고 뛰어넘거나, 상대에게 낙하산과 반송 상자를 보낼 수 있어요. <a style="color:var(--lime)" href="/duels.html" target="_blank" rel="noopener">필살기 미리보기</a></li>
  <li>결과 화면에서 방장이 ‘대기실로 돌아가기’를 누르면 같은 선수로 다시 투표할 수 있어요. 결과 화면에 3분간 머무르면 명단이 초기화됩니다.</li></ol><button class="primary" data-act="close">확인</button>`)
  else if(act==='create'||act==='join'){
    if(!socket.connected)return toast('서버에 연결 중입니다. 잠시 후 다시 시도해 주세요.')
@@ -343,6 +357,7 @@ document.addEventListener('click',async e=>{
      return
    }
    if(act==='leave'){socket.emit('leave');return clearRoom()}
+   if(act==='track'&&host()&&id!==room.track)socket.emit('change','track','',id)
    if(act==='allowEdits'&&host())change('allowEdits',!room.allowEdits)
    if((act==='lessHearts'||act==='moreHearts')&&host())change('heartLimit',room.heartLimit+(act==='lessHearts'?-1:1))
    if((act==='edit'||act==='add')&&canEdit())edit(room.players.find(p=>p.id===id))

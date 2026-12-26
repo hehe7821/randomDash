@@ -1,0 +1,16 @@
+.demo a{color:white;text-decoration:none;font-size:14px;font-weight:700}
+.demo .brand{font-size:clamp(18px,4vw,30px);font-weight:400}
+.demoControls{align-self:center;width:min(640px,100%);background:#071022ed;border:1px solid var(--edge);padding:14px 19px;border-radius:14px}
+.demoControls h2{font-size:16px}
+.demoControls output{color:var(--lime);font-size:14px;font-weight:800}
+.demoControls nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0}
+.demoControls nav button{border-radius:6px;background:#ffffff17;padding:10px 0;font-size:14px}
+.demoControls nav [aria-pressed=true]{background:var(--lime);color:var(--ink)}
+.demoControls input{flex:1;min-width:0;accent-color:var(--lime);cursor:pointer}
+#pause{font-size:13px;min-width:55px}
+@media(max-width:560px),(max-height:520px){
+ .demoControls{padding:8px}
+ .demoControls h2,.demoControls output,.demoControls nav button{font-size:12px}
+ .demoControls nav{margin:5px 0}
+ .demoControls nav button{padding:7px 0}
+}

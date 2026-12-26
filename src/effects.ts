@@ -1,11 +1,13 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {duelNames,magnet,piggyback,parachute,kickAt,landAt,mountAt} from './duels'
 
 export const skills = [
   '맥주병 로켓', '출근길 미사일', '산타의 무임승차', '총알택시',
   '특급 연어초밥', '외계인 픽업', '바나나 슬라이드', '불꽃 스케이트보드',
   '오리배 터보', '무지개 양탄자', '퇴근용 사무의자', '컵라면 급행',
+  ...duelNames,
 ]
 const PI = Math.PI, H = PI / 2, TAU = PI * 2
 const sides = [-1, 1]
@@ -20,7 +22,7 @@ const smooth = (t: number) => T.MathUtils.smoothstep(t, 0, 1)
 // Bake an articulated part's primitives into one vertex-colored mesh.
 class Model {
   private parts: T.BufferGeometry[] = []
-  private add(g: T.BufferGeometry, color: number, x: number, y: number, z: number,
+  add(g: T.BufferGeometry, color: number, x: number, y: number, z: number,
     rx = 0, ry = 0, rz = 0) {
     const geo = g.index ? g.toNonIndexed() : g
     geo.deleteAttribute('uv')
@@ -270,6 +272,58 @@ function vehicle(id: number, material: T.Material) {
   return m.finish(material)
 }
 
+function duelProp(id:number,material:T.Material){
+  const m=new Model()
+  if(id===magnet){
+    // Ferrite horseshoe with enamel poles and two chrome contact pads.
+    m.add(new T.TorusGeometry(.54,.21,12,32,PI),red,0,0,.26,H)
+    for(const s of sides){
+      m.box(s===1?blue:red,s*.54,0,-.22,.42,.42,1.05,.085)
+      m.box(ink,s*.54,0,-.7,.435,.435,.1,.022)
+      m.box(snow,s*.54,0,-.91,.44,.44,.34,.052)
+      m.box(gold,s*.54,.208,-.47,.28,.03,.086)
+    }
+    m.box(ink,0,.13,.31,1.08,.17,.52,.07)
+  }else if(id===piggyback){
+    // A tiny red saddle strapped across the carrier's back.
+    m.box(0x802239,0,-.07,0,.68,.18,.53,.075)
+    m.box(red,0,0,0,.72,.12,.55,.05)
+    for(const s of sides){
+      m.box(gold,.323*s,-.05,0,.063,.14,.56,.025)
+      m.ring(gold,.36*s,-.18,0,.105,.024,0,H)
+    }
+  }else if(id===parachute){
+    // The canopy trails downwind (+Z). Each seam has a suspension line.
+    for(let i=0;i<12;i++){
+      const a=i*TAU/12
+      const panel=new T.SphereGeometry(1.54,6,10,a,TAU/12,0,H)
+      panel.scale(1,.79,1).rotateX(H-.36)
+      m.add(panel,i%2?snow:0xff4a19,0,1.24,3.15)
+      const x=-1.54*Math.cos(a),y=1.54*Math.sin(a)
+      m.rod(snow,[x*.09,0,0],[x,1.24-y*Math.cos(.36),3.15+y*Math.sin(.36)],.017)
+    }
+    m.ball(gold,0,1.68,4.29,.17)
+  }else{
+    const kraft=0xcd8640,tape=0xf8cb78
+    m.box(kraft,0,0,0,1.56,1.08,1.43,.035)
+    for(const s of sides){
+      m.box(tape,0,0,.722*s,.24,1.08,.021)
+      m.box(tape,.784*s,0,0,.018,1.08,.19)
+      m.box(kraft,.917*s,.64,0,.49,.045,1.43,.01,0,0,s*.48)
+      m.box(snow,.47*s,.07,-.725,.47,.42,.02)
+      for(let j=0;j<7;j++)m.box(ink,.47*s-.157+j*.05,.07,-.742,j%2?.019:.034,.25,.012)
+      // Red return arrow on each side of the box.
+      m.box(red,.804*s,0,-.1,.024,.15,.89)
+      for(const dir of sides)m.box(red,.806*s,.133*dir,.33,.03,.135,.51,0,dir*.70)
+    }
+  }
+  if(id===parachute){
+    material=material.clone()
+    material.side=T.DoubleSide
+  }
+  return m.finish(material)
+}
+
 function octopus(material:T.Material) {
   const m = new Model(), skin = 0xf82470, blush = 0xff8c84
   m.ball(skin,0,0,0,3.14,2.74,2.58)
@@ -515,6 +569,10 @@ const quips = [
   ['세탁 금지', '먼지 좀 털고!'],
   ['칼퇴합니다!', '팀장님 전화다'],
   ['딱 3분만', '면 불겠다!'],
+  ['1등님 잠시만요','견인비는 자동이체'],
+  ['다음 역에서 내려요','하차합니다!'],
+  ['안전 제일!','이륙 취소요'],
+  ['문 앞에 둘게요','수취 거부!'],
 ]
 
 function bubble() {
@@ -767,6 +825,85 @@ export function createEffects(scene:T.Scene) {
     return y
   }
 
+  function duel(id:number,t:number,a:T.Vector3,b:T.Vector3){
+    start(true)
+    fx.position.set(0,0,0)
+    if(!props[id]){
+      props[id]=duelProp(id,shell)
+      fx.add(props[id])
+    }
+    const prop=current=props[id]
+    prop.visible=true
+    prop.rotation.set(0,0,0)
+    const color=id===magnet?0x47eaff:id===piggyback?gold:0xff6446
+    const actor=id===magnet||id===piggyback
+    const focus=actor?a:b
+    const second=t>=8.6
+    const speech=t-(second?8.8:.45)
+    const pop=smooth(speech/.16)*smooth((2.3-speech)/.19)
+    message?.show(quips[id][Number(second)],pop,focus.y+2.5,second?.04:-.04)
+    if(message)message.sprite.position.set(focus.x,focus.y+2.5,focus.z-.25)
+    const impact=id===parachute?1:kickAt
+    const pulse=t-impact
+    if(id===magnet){
+      prop.position.copy(a);prop.position.y-=.24
+      prop.rotation.y=Math.atan2(a.x-b.x,a.z-b.z)*smooth((kickAt-t)/.5)
+      prop.scale.setScalar(smooth(t/.55)*smooth((14.9-t)/1.4))
+      if(t<kickAt){
+        // Pulses propagate from the trapped leader towards the magnet.
+        const length=Math.hypot(a.x-b.x,a.z-b.z)
+        for(let j=0;j<28;j++){
+          const u=(t*.95+j/28)%1
+          const amp=Math.sin(u*PI)*.26
+          const x=b.x+(a.x-b.x)*u+amp*Math.cos(u*34+t*18)
+          const z=b.z+(a.z-b.z)*u
+          const y=b.y+1+(a.y-b.y-1)*u+amp*Math.sin(u*38+t*17)
+          streak.put(j%4?snow:color,x,y,z,.064,.064,Math.max(.13,length/27),0,prop.rotation.y)
+        }
+        for(let j=0;j<3;j++){
+          const u=(t*1.2+j/3)%1,r=.68+u*.46
+          halo.put(j===1?red:color,b.x,b.y+u*1.9,b.z,r,r,.86,H)
+        }
+      }else for(let j=0;j<12;j++){
+        const u=(t*2+j/12)%1
+        streak.put(j%2?blue:red,a.x+(j%2?-.54:.54),a.y-.18,a.z+u*4,.095,.09,.75)
+      }
+    }else if(id===piggyback){
+      prop.position.set(b.x,b.y+.85,b.z+.23)
+      prop.scale.setScalar(smooth((t-mountAt+.4)/.38)*smooth((kickAt+.23-t)/.25))
+      if(t>kickAt&&t<landAt+.55)for(let i=0;i<18;i++){
+        const u=(i/18+t*1.7)%1
+        flecks.put(i%2?gold:snow,a.x+.38*Math.cos(i*7),a.y+.3+u*.6,a.z+u*3,.09,.09,.36)
+      }
+    }else if(id===parachute){
+      prop.position.copy(b);prop.position.y+=.78
+      prop.rotation.z=.175*Math.sin(t*3.6)
+      prop.rotation.x=.094*Math.sin(t*4.6)
+      const release=Math.max(0,t-12)
+      prop.position.z+=release*5;prop.position.y+=release*1.6
+      prop.scale.setScalar(smooth((t-.35)/.7)*smooth((15-t)/1.5))
+    }else{
+      prop.position.set(b.x,b.y+.72+5*(1-smooth(t/1.3)),b.z-.14)
+      prop.rotation.y=.1*Math.sin(10*t)
+      prop.rotation.z=.057*Math.cos(12*t)
+      prop.scale.setScalar(smooth(t/.48)*smooth((12.1-t)/1.14))
+    }
+    if(!actor&&t<1){
+      const u=smooth(t)
+      const x=a.x+(b.x-a.x)*u,z=a.z+(b.z-a.z)*u
+      plumes.put(color,x,1+u+Math.sin(u*PI)*2,z,.32,.32,.32)
+    }
+    if(pulse>=0&&pulse<.85){
+      const r=.3+pulse*3.2
+      halo.put(color,b.x,b.y+.14,b.z,r,r,1-pulse,H)
+      for(let i=0;i<28;i++){
+        const p=i*TAU/28
+        flecks.put(i%2?gold:snow,b.x+r*Math.cos(p),b.y+.5+Math.sin(pulse*PI)*1.24,b.z+r*Math.sin(p),.1,.28,.12,p,t,p)
+      }
+    }
+    for(const batch of pools)batch.end()
+  }
+
   function boss(attack:number,leadDistance:number,p:number,time:number,targets:Target[]) {
     start(true)
     fx.position.set(0,0,-leadDistance)
@@ -914,5 +1051,5 @@ export function createEffects(scene:T.Scene) {
     message?.sprite.material.map?.dispose()
     message?.sprite.material.dispose()
   }
-  return {skill,boss,clear,dispose}
+  return {skill,duel,boss,clear,dispose}
 }

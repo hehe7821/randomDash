@@ -65,6 +65,21 @@ p.error{color:#ffa082}
 .brand{font:30px/.9 'Racing Sans One';letter-spacing:-.05em;gap:5px}
 .brand i{width:19px;height:21px;background:linear-gradient(90deg,var(--lime) 0 25%,transparent 25% 40%,var(--lime) 40%);transform:skew(-22deg);margin-right:4px}
 .lobbygrid{max-width:1060px;margin:3vh auto 0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}
+.tracks{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:11px 0 20px}
+.tracks button{position:relative;display:grid;gap:3px;align-content:end;justify-items:start;justify-content:start;min-height:92px;padding:12px 15px;border-radius:10px;overflow:hidden;border:2px solid #ffffff2d;background:linear-gradient(80deg,#041326ed 0%,#051a36a8 37%,transparent 90%),url('/coast.svg') center right/cover;text-shadow:0 1px 4px #10101b}
+.tracks [data-id=desert]{background:linear-gradient(80deg,#39190cfa 0%,#52200fa8 37%,transparent 90%),url('/desert.svg') center right/cover}
+.tracks button:disabled{filter:none;opacity:1;transform:none}
+.tracks button[aria-pressed=true]{border-color:var(--lime)}
+.tracks button strong{font-size:18px;font-weight:900}
+.tracks button span,.trackHint{font-size:13px;font-weight:600;color:#e7ebf4}
+.tracks button svg{background:var(--lime);color:var(--ink);border-radius:50%;padding:4px;width:23px;height:23px;position:absolute;right:9px;top:9px;stroke-width:3.5}
+@media(max-width:540px){
+ .tracks{gap:7px}
+ .tracks button{padding:8px;min-height:90px;background-position:center,77% center}
+ .tracks button strong{font-size:16px}
+ .tracks button span{font-size:11px}
+ .tracks button svg{width:20px;height:20px;right:5px;top:5px}
+}
 h2{font-size:23px;font-weight:900}
 h2 em{font:italic 900 21px var(--num);margin-left:5px}
 .panel p,dialog p,small,.people{font-size:14px;color:#aebed4;line-height:1.65;margin:10px 0 20px;word-break:keep-all}

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type {Track} from './race'
 
 // Scenery is described in course coordinates: lateral, elevation, metres from start.
 type Point = [number, number, number]
@@ -463,6 +464,132 @@ function roadSection(s:Section,start:number,r:()=>number) {
   }
 }
 
+function desertSky(){
+  const c=surface(3072,896),g=c.createLinearGradient(0,0,0,775)
+  g.addColorStop(0,'#285a9d');g.addColorStop(.54,'#488bc1')
+  g.addColorStop(.79,'#efb392');g.addColorStop(.935,'#ffce81');g.addColorStop(1,'#ffd99c')
+  c.fillStyle=g;c.fillRect(0,0,3072,896)
+  const glow=c.createRadialGradient(935,636,45,935,636,290)
+  glow.addColorStop(0,'#fff9ae');glow.addColorStop(.27,'#ffcf6f8c');glow.addColorStop(1,'#ffb55700')
+  c.fillStyle=glow;c.fillRect(0,0,3072,896)
+  c.fillStyle='#fffbd7';c.beginPath();c.arc(935,636,49,0,tau);c.fill()
+  const rand=generator(990)
+  for(let j=0;j<65;j++){
+    c.fillStyle=j%3?'#ffebba4d':'#f6865f30'
+    c.beginPath();c.ellipse(3072*rand(),460+rand()*280,22+rand()*150,1+rand()*5,-.03,0,tau);c.fill()
+  }
+  return texture(c)
+}
+
+function sandTrack(){
+  const c=surface(768,768),r=generator(210)
+  const pixels=c.createImageData(768,768)
+  for(let y=0;y<768;y++)for(let x=0;x<768;x++){
+    const i=(y*768+x)*4
+    const ripple=Math.sin(y*tau/24+x*.17+Math.sin(x*.04+y*tau/128)*2.8)
+    const groove=Math.cos(x*.196+Math.sin(y*tau/384)*.38)
+    const grain=(r()+r()-1)*19+6*ripple+4*groove-Math.pow((x-384)/384,6)*32
+    pixels.data.set([225+grain,151+grain,80+grain,255],i)
+  }
+  c.putImageData(pixels,0,0)
+  for(let j=0;j<1450;j++){
+    c.fillStyle=j%2?'#ffe6a645':'#7d372d24'
+    c.fillRect(r()*768,r()*768,1+r()*4,1+r()*6)
+  }
+  for(const x of [59,74,694,709])for(let y=0;y<768;y+=8){
+    c.fillStyle='#6b2f1830';c.fillRect(x-4,y,8,4)
+  }
+  return texture(c)
+}
+
+function pyramid(s:Section,x:number,d:number,w:number){
+  const corners:Point[]=[[x-w,-1,d-w],[x+w,-1,d-w],[x+w,-1,d+w],[x-w,-1,d+w]]
+  const tip:Point=[x,w*1.42,d]
+  for(let i=0;i<4;i++){
+    const a=corners[i],b=corners[(i+1)%4],light=[.93,1.22,.69,.48][i]
+    for(let j=0;j<17;j++){
+      const u=j/19,v=(j+1)/19
+      s.face(mix(a,tip,u),mix(b,tip,u),mix(b,tip,v),mix(a,tip,v),j%3?0xf4b656:0xeaaa53,light)
+    }
+    s.tri(mix(a,tip,17/19),mix(b,tip,17/19),tip,0xffeb90,light)
+  }
+}
+
+function desertSection(s:Section,d:number,r:()=>number){
+  const lapis=0x155470,brick=0xb5512d,sand=0xffcb73
+  for(const side of sidesOfTrack){
+    // Wind-carved sandstone mesas, with irregular shelves at each stratum.
+    const x=side*(80+55*r()),z=d+100*r(),h=25+50*r(),width=19+30*r()
+    let base:Point[]=[]
+    const edges=Array.from({length:12},()=>.83+r()*.28)
+    for(const [level,size,tint] of [[-.3,1.5,0xd76e40],[.42,.83,0xd87840],[.48,.81,0xffab59],[.55,.72,0xad4835],[.91,.58,0xc05637],[.95,.62,0xff9856],[1,.61,0xec7444]]){
+      const ring:Point[]=edges.map((k,i)=>[x+Math.sin(tau*i/12)*size*k*width,level*h,z+Math.cos(tau*i/12)*size*k*width])
+      if(base.length)for(let i=0;i<12;i++){
+        const j=(i+1)%12
+        s.face(base[i],base[j],ring[j],ring[i],tint,.8+.28*Math.sin(i*.524))
+        if(level===1)s.tri(ring[i],ring[j],[x,h,z],sand)
+      }
+      base=ring
+    }
+    if((d/100+(side===1?1:0))%2===0)pyramid(s,side*(51+r()*8),d+48,24+r()*10)
+    for(let j=0;j<7;j++){
+      const offset=d+15*j,crest=side*(22+16*r()),height=2+r()*6
+      // Transverse ridges with a sharp lip and a long sunlit slope.
+      const tip:Point=[crest,height,offset]
+      const left:Point=[side*12.5,-.24,offset-26],right:Point=[side*12.5,-.24,offset+19]
+      const back:Point=[side*74,0,offset]
+      s.tri(left,right,tip,side===1?0xfbc063:0xf6b356)
+      s.tri(tip,back,left,0xffd17c);s.tri(tip,right,back,0xd97f40)
+    }
+    for(let j=0;j<10;j++){
+      const t=d+j*10,edge=side*11.7
+      s.floor(side*10.87,.018,t+5,.14,10,ice)
+      s.floor(edge,.014,t+5,1.4,10,lapis)
+      for(let k=0;k<4;k++)s.floor(side*11.85,.02,t+1.25+k*2.5,.78,2.5,k%2?brick:sand)
+      for(const p of [0,1.2,2.4])s.face([side*9.94,.02,t+p],[side*10.56,.02,t+p+.48],
+        [side*10.56,.02,t+p+.92],[side*9.94,.02,t+p+.44],0xffe5a3)
+      if(j%2===0){
+        const bx=side*13
+        s.box(bx,1.42,t,.16,3.2,.16,0x6b3733)
+        s.stripedFlag([bx,1.45,t],[bx+side*.42,1.2,t+2.4],[bx+side*.42,2.62,t+2.4],[bx,2.87,t],j%4?brick:lapis,.23,.39)
+      }
+      if(j===1||j===7)palm(s,side*(16+r()*2),t,6+r()*4,r)
+      for(let k=0;k<4;k++){
+        const size=.2+r()*.95
+        s.beam([side*(13.4+r()*4),-.45,t+k*2],[side*(14+r()*3),size*.68,t+k*2],size,0xa94827,6,size*.52)
+      }
+    }
+    for(const t of [d+4,d+92]){
+      const p=side*15.5
+      s.box(p,1,t,4.2,2.4,4.2,brick)
+      s.box(p,2.25,t,3.8,.49,3.8,sand)
+      s.beam([p,2.5,t],[p,15,t],2.22,0xe19649,4,1.2)
+      for(const y of [3,4,11.5,13.8])s.beam([p,y,t],[p,y+.57,t],2.56-y*.085,lapis,4)
+      s.beam([p,15,t],[p,18,t],1.32,gold,4,0)
+    }
+  }
+  if(d===200||d===500||d===800){
+    // Monumental gates frame the circuit without obscuring the runners.
+    for(const side of sidesOfTrack){
+      const x=side*16
+      s.box(x,8,d,6,16,5,0xcb7134)
+      s.box(x,15.6,d,7,1.7,6,lapis)
+      s.box(x,16.7,d,7.3,.56,6.25,sand)
+      s.box(side*12.96,9,d,.2,10,1.75,brick)
+    }
+    s.box(0,15,d,28,2.8,4,0xc4652e)
+    s.box(0,16.6,d,28,.55,4.4,gold)
+    s.box(0,13.63,d,28,.4,4.4,lapis)
+    for(const sign of sidesOfTrack){
+      s.beam([0,15,d+sign*2],[0,15,d+sign*2.32],1.64,0xffce46,24)
+      for(const side of sidesOfTrack)for(let j=0;j<7;j++)
+        s.box(side*(2.55+j*1.42),15+j*.085,d+sign*2.12,1.29,1.93-j*.21,.21,j%2?0x37c6bc:lapis)
+    }
+  }
+  for(let t=d;t<d+100;t+=5)for(let x=-8;x<=8;x+=4)s.floor(x,.011,t+2,.1,1.66,0xffdaa0)
+}
+const sidesOfTrack=[-1,1]
+
 export function createWorld(scene:T.Scene) {
   const r = generator(73147)
   const sky = summerSky(scene)
@@ -480,6 +607,10 @@ export function createWorld(scene:T.Scene) {
   const paint = new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,toneMapped:false})
   const print = new T.MeshBasicMaterial({map:sponsorAtlas(),side:T.DoubleSide,toneMapped:false})
   const roadTexture = asphalt()
+  const coastSky=sky.material.map
+  const coast=new T.Group(),desert=new T.Group()
+  scene.add(coast,desert)
+  desert.visible=false
   roadTexture.repeat.set(1,50)
   const road = new T.Mesh(new T.PlaneGeometry(24.4,1200),new T.MeshBasicMaterial({map:roadTexture,toneMapped:false}))
   road.rotation.x = -Math.PI/2
@@ -496,13 +627,13 @@ export function createWorld(scene:T.Scene) {
     const x=r()*380-190,z=r()*1340-170
     sea.floor(x,-3.99,z,.25+r()*4,.08+r()*.18,i%3===0 ? 0xaffbf8 : 0x59dfec)
   }
-  sea.attach(scene,paint,print)
+  sea.attach(coast,paint,print)
   const start = new Section()
   stadium(start)
-  start.attach(scene,paint,print)
+  start.attach(coast,paint,print)
   const span = new Section()
   bridge(span)
-  span.attach(scene,paint,print)
+  span.attach(coast,paint,print)
   const goal = new T.Group()
   const finish = new Section()
   grid(finish,0,true)
@@ -516,9 +647,35 @@ export function createWorld(scene:T.Scene) {
       if (side===1 || d%300!==0) peak(section,side*(94+r()*30),d+20,35+r()*62,51+r()*27,r)
       if (side===1 && (d<300 || d>=600)) peak(section,side*64,d+47,17+r()*27,31,r)
     }
-    section.attach(scene,paint,print)
+    section.attach(coast,paint,print)
+  }
+  let sand:T.Texture, sunset:T.Texture
+  function select(track:Track){
+    const dry=track==='desert'
+    if(desert.visible===dry)return
+    if(dry&&!sand){
+      sand=sandTrack();sand.repeat.set(1,50)
+      sunset=desertSky()
+      const random=generator(824),ground=new Section()
+      ground.floor(0,-.2,500,760,1800,0xeaa052)
+      grid(ground,0,false)
+      ground.attach(desert,paint,print)
+      for(let d=-100;d<1100;d+=100){
+        const section=new Section()
+        desertSection(section,d,random)
+        section.attach(desert,paint,print)
+      }
+    }
+    desert.visible=dry;coast.visible=!dry
+    road.material.map=dry?sand:roadTexture
+    sky.material.map=dry?sunset:coastSky
+    scene.fog=dry?new T.Fog(0xffce91,40,232):new T.Fog(0xcaf0ff,45,270)
+    scene.background=new T.Color(dry?0xffd99c:0xcaf0ff)
+    sun.color.setHex(dry?0xffd197:0xfff2cd)
+    shadows.material.color.setHex(dry?0x702414:0x031537)
   }
   return {
+    select,
     update(time:number,leadDistance:number,goalDistance:number) {
       const focus=Math.round(leadDistance*24)/24
       sun.target.position.z=-focus

@@ -239,6 +239,12 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
 
   // Return together with the same roster and rules, then start a fresh round.
   await spectator.send('enter',outsider.room.code,'재경기 참가자')
+  assert.equal(spectator.room.track,'coast')
+  await spectator.send('change','track','','desert')
+  await outsider.send('change','track','','unknown')
+  assert.equal(outsider.room.track,'coast')
+  await outsider.send('change','track','','desert')
+  assert.equal(spectator.room.track,'desert')
   const runner=outsider.room.players[0]
   await outsider.send('change','allowEdits','',true)
   await outsider.send('change','heartLimit','',2)
@@ -248,6 +254,9 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   await spectator.send('change','vote',runner.id)
   await outsider.send('change','start')
   const round=outsider.room.race!
+  assert.equal(round.end-round.start,Math.ceil(simulate(round.seed,3,'desert').duration*1000)+1500)
+  await outsider.send('change','track','','coast')
+  assert.equal(spectator.room.track,'desert')
   await outsider.send('change','rematch','',round.start)
   assert.deepEqual(outsider.room.race,round)
   await outsider.send('change','finish','',round.start)
@@ -257,6 +266,9 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   await outsider.send('change','rematch','',round.start)
   assert.deepEqual(outsider.room,lobby)
   assert.deepEqual(spectator.room,lobby)
+  assert.equal(lobby.track,'desert')
+  await outsider.send('change','track','','coast')
+  assert.equal(spectator.room.track,'coast')
   await spectator.send('change','vote',runner.id)
   await outsider.send('change','start')
   assert.deepEqual(spectator.room.race?.voters,[{id:spectator.id,nickname:'재경기 참가자'}])

@@ -4,7 +4,8 @@ import {createRunner} from './runner'
 import {createEffects} from './effects'
 import {createHazards} from './hazards'
 import type {Footfall} from './steps'
-import {simulate,skillTime,bossStart,bossImpact,attackSeconds,laneX,initialGoal,extendedGoal,type Runner,type Profile} from './race'
+import {magnet,piggyback,parcel,parachute,kickAt,landAt,mountAt} from './duels'
+import {simulate,skillTime,bossStart,bossImpact,attackSeconds,laneX,initialGoal,extendedGoal,stormSeconds,trapSeconds,type Runner,type Profile} from './race'
 type Race=ReturnType<typeof simulate>
 export type Frame=ReturnType<Race['frame']>
 export function stage(node:HTMLElement){
@@ -48,7 +49,7 @@ export function stage(node:HTMLElement){
    terrain.clear()
  }
  function begin(sim:Race,players:(Runner&Profile)[]){
-   clean();race=sim
+   clean();race=sim;world.select(sim.track)
    while(fx.length<sim.events.length)fx.push(createEffects(scene))
    terrain.set(sim.hazards.map(h=>({...h,x:laneX(h.who,players.length)})))
    racers=players.map((p,i)=>{
@@ -79,21 +80,47 @@ export function stage(node:HTMLElement){
      if(homeCam===1)camera(-9,8+offset*3,16,4,1,-20,55)
      if(homeCam===2)camera(-5+offset*3,2.1,-390+offset*12,2,2,-435,58)
    }else{
-     const {ranks,distances,speeds,active,boss,goal,incident,spotlight}=frame
+     const {ranks,distances,speeds,active,boss,goal,incident,spotlight,interaction}=frame
      const lead=distances[ranks[0]], count=racers.length
      const lane=(i:number)=>laneX(i,count)
-     terrain.update(t)
+     terrain.update(t,distances)
      world.update(now,lead,frame.gate)
      const heights=racers.map(()=>0)
      for(let slot=0;slot<fx.length;slot++){
        const ev=active.find(e=>e.slot===slot)
-       if(!ev)fx[slot].clear()
+       if(!ev||ev.target>=0)fx[slot].clear()
        else heights[ev.who]=fx[slot].skill(ev.skill,lane(ev.who),distances[ev.who],(t-ev.start)/skillTime,t)
+     }
+     const age=interaction?t-interaction.start:0
+     const lanes=racers.map((_,i)=>lane(i))
+     const smooth=T.MathUtils.smoothstep
+     const arc=(u:number)=>4*u*(1-u)
+     let leaping=-1,stunned=-1
+     if(interaction){
+       const {who:a,target:b,skill}=interaction
+       if(skill===magnet){
+         const launch=smooth(age,kickAt,landAt)
+         heights[a]=smooth(age,0,.54)*smooth(15-age,0,1.5)*(1.02+.15*Math.sin(age*6)+arc(launch)*2)
+       }else if(skill===piggyback){
+         const mount=smooth(age,0,mountAt),leap=smooth(age,kickAt,landAt)
+         const seated=mount*(1-leap)
+         lanes[a]=T.MathUtils.lerp(lanes[a],lanes[b],seated)
+         heights[a]=seated*(.88+.033*Math.sin(age*30))+arc(mount)*1.7+arc(leap)*3.5
+         if(mount<1||leap>0&&leap<1)leaping=a
+         if(age>=kickAt&&age<kickAt+.55)stunned=b
+       }else if(skill===parcel&&age>=kickAt&&age<kickAt+.85){
+         heights[b]+=1.44*arc((age-kickAt)/.85)
+         stunned=b
+       }
      }
      if(boss)fx[0].boss(race.attack,lead,(t-bossStart)/5,t,race.targets.map(i=>({x:lane(i),distance:distances[i]})))
      grounded.clear()
      racers.forEach(({root,animate},i)=>{
-       root.position.set(lane(i),heights[i]+frame.jumps[i],-distances[i])
+       root.position.set(lanes[i],heights[i]+frame.jumps[i],-distances[i])
+       const wind=frame.row?.kind==='storm'?frame.row.lanes.find(h=>h.who===i&&t>=h.at&&t<h.at+stormSeconds):undefined
+       const caught=frame.row?.kind==='antlion'&&frame.row.lanes.some(h=>h.who===i&&!h.dodged&&t>=h.at&&t<h.at+trapSeconds)
+       const gust=wind?smooth(t-wind.at,0,.18)*smooth(wind.at+stormSeconds-t,0,.2):0
+       root.rotation.z=wind?gust*(wind.dodged?.09:-.22+.045*Math.sin(t*19)):caught?.11*Math.sin(t*21):0
        const mine=race!.hazards.find(h=>h.kind==='mine'&&!h.dodged&&h.who===i&&t>=h.at&&t<h.at+.8)
        if(mine)root.position.y=1.5*Math.sin(Math.PI*(t-mine.at)/.8)
        const elapsed=t-bossImpact
@@ -103,11 +130,17 @@ export function stage(node:HTMLElement){
          root.position.y=3.5*4*u*(1-u)
          root.rotation.x=-Math.PI*2*u
        }else root.rotation.x=0
-       const hit=mine||struck&&(race!.attack===2||elapsed<.55)
-       const mode=t<0?'idle':t>=race!.finished[i]?'win':hit?'hit':frame.jumps[i]>0?'jump':heights[i]>0?'ride':'run'
-       if(mode==='run'&&speeds[i]>0&&!active.some(e=>e.who===i))grounded.add(i)
-       animate(t,speeds[i],mode)
+       const hit=mine||caught||i===stunned||struck&&(race!.attack===2||elapsed<.55)
+       const passenger=i===interaction?.who&&interaction.skill===piggyback&&age>=mountAt&&age<kickAt
+       const mode=t<0?'idle':t>=race!.finished[i]?'win':hit?'hit':frame.jumps[i]>0||i===leaping?'jump':passenger?'passenger':heights[i]>0?'ride':'run'
+       if(mode==='run'&&speeds[i]>0)grounded.add(i)
+       const crouch=passenger?smooth(age,kickAt-.7,kickAt):wind?.dodged?gust:0
+       animate(t,speeds[i],mode,crouch)
      })
+     if(interaction){
+       const {slot,skill,who,target}=interaction
+       fx[slot].duel(skill,age,racers[who].root.position,racers[target].root.position)
+     }
      const narrow=Math.max(1,1.35/cam.aspect)
      const span=Math.max(6,Math.abs(lane(0))*2+3)
      const tick=Math.floor(t/5.3)
@@ -135,9 +168,38 @@ export function stage(node:HTMLElement){
          const pan=T.MathUtils.smoothstep(since,-1.1,.18)
          camera(1.8*Math.sin(t),5.4,-lead+Math.max(15,11*narrow)+pan*back,0,4.3-pan,-lead-6,55)
        }
+     }else if(interaction&&(watch<0?spotlight===interaction:watch===interaction.who||watch===interaction.target)){
+       const {who,target,skill}=interaction
+       const a=racers[who].root.position,b=racers[target].root.position
+       const chase=skill===magnet||skill===piggyback
+       // Track the victim for traps and the passenger for a vault. Widen
+       // enough to see both runners while they close on one another.
+       const primary=chase?a:b,other=chase?b:a
+       const d=a.distanceTo(b)
+       const pair=chase?.5*(1-smooth(d,8,22)):0
+       const x=T.MathUtils.lerp(primary.x,other.x,pair)
+       const z=T.MathUtils.lerp(primary.z,other.z,pair)
+       const side=lane(chase?who:target)<0?1:-1
+       const reach=(skill===parachute?7.6:5.5)+d*pair*1.5
+       const y=primary.y*.65+(skill===parachute?1.54:1.04)
+       const width=Math.max(1,.88/cam.aspect)
+       const angle=skill===magnet?.68*Math.atan2((b.z-a.z)*Math.sign(b.x-a.x),Math.abs(b.x-a.x)):.89*side
+       const radius=reach*width
+       camera(T.MathUtils.clamp(x+radius*Math.sin(angle),-11.55,11.55),y+reach*.33,z-radius*Math.cos(angle),x,y,z+(skill===parachute?1.1:0),54)
      }else if(watch<0&&sprint){
        const z=Math.max(8,span*.84*narrow)
        camera(-2,3.7,-goal-z,0,1,-Math.min(goal+4,lead),56)
+     }else if(watch<0&&incident?.kind==='storm'&&!spotlight){
+       const runner=frame.row!.lanes.find(h=>!h.dodged)??incident
+       const x=lane(runner.who),z=-distances[runner.who]
+       const back=T.MathUtils.smoothstep(incident.at-t,0,1.75)
+       camera(x-Math.sign(x||1)*5.1,2.2+back*3,z-(7+back*7)*narrow,x,1.1,z,57)
+     }else if(watch<0&&incident?.kind==='antlion'&&t>incident.at-.64&&!spotlight){
+       const caught=frame.row!.lanes.find(h=>!h.dodged)??incident
+       const x=lane(caught.who),z=-distances[caught.who]
+       // Look down the same lane so adjacent jumpers stay out of the foreground.
+       const offset=Math.sign(x||1)*(lane(1)-lane(0))*.44
+       camera(x+offset,2.95,z-5.6*narrow,x,.86,z-.48,54)
      }else if(watch<0&&incident&&incident.kind!=='pad'&&!spotlight){
        // Keep the entire row in shot instead of cutting to each impact.
        const center=incident.distance+(incident.kind==='swamp'?6:0)
@@ -154,8 +216,8 @@ export function stage(node:HTMLElement){
        camera(9,12*narrow,-lead+17*narrow,0,.8,-lead-1,59)
      }else{
        const i=watch>=0?watch:spotlight?.who??focus
-       const x=lane(i),z=-distances[i],h=heights[i]+frame.jumps[i]
-       const flying=active.some(e=>e.who===i)
+       const x=lanes[i],z=-distances[i],h=heights[i]+frame.jumps[i]
+       const flying=active.some(e=>e.who===i&&e.target<0)
        const dir=(x>0?1:-1)*(Math.abs(x)>5?-1:1)
        const scale=Math.max(1,.76/cam.aspect)*(flying?1.78:.84)
        const angle=flying?.9+Math.sin(t*.69)*.32:1.03+.34*Math.sin(t*.62)
@@ -184,5 +246,5 @@ export function stage(node:HTMLElement){
        pan:T.MathUtils.clamp(projected.x,-1,1)*.42}
    })
  }
- return {begin,clean,render,point,footsteps,watch:(id:number)=>watch=id,view:()=>homeCam=(homeCam+1)%3}
+ return {begin,clean,render,point,footsteps,select:world.select,watch:(id:number)=>watch=id,view:()=>homeCam=(homeCam+1)%3}
 }

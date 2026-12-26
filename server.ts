@@ -71,7 +71,7 @@ io.on('connection',s=>{
     let r=rooms.get(code)
     if(!code){
       do{code=newCode()}while(rooms.has(code as string))
-      r={code:code as string,people:[],allowEdits:false,host:s.id,players:[],top:1,votes:{},heartLimit:1,race:null}
+      r={code:code as string,people:[],allowEdits:false,track:'coast',host:s.id,players:[],top:1,votes:{},heartLimit:1,race:null}
       reset(r);rooms.set(r.code,r)
     }
     if(!r)return error('방 코드를 다시 확인해 주세요.')
@@ -138,6 +138,7 @@ io.on('connection',s=>{
     else if(canEdit&&op==='toggle'&&p)p.active=!p.active
     else if(host){
       if(op==='allowEdits'&&typeof value==='boolean')r.allowEdits=value
+      else if(op==='track'&&(value==='coast'||value==='desert'))r.track=value
       else if(op==='heartLimit'&&typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=r.players.filter(p=>p.active).length)r.heartLimit=value
       else if(op==='top'&&typeof value==='number'&&Number.isInteger(value)&&value>=0)r.top=value
       else if(op==='start'){
@@ -145,7 +146,7 @@ io.on('connection',s=>{
         if(n<2)return error('출전 선수를 2명 이상 골라 주세요.')
         const seed=randomInt(2**32),start=Date.now()+4500
         const voters=r.people.filter(m=>r.votes[m.id]?.length)
-        r.race={seed,start,end:start+Math.ceil(simulate(seed,n).duration*1000)+1500,voters}
+        r.race={seed,start,end:start+Math.ceil(simulate(seed,n,r.track).duration*1000)+1500,voters}
         scheduleReset(r)
       }else return
     }else return
