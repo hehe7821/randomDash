@@ -5,9 +5,10 @@
   "main": "index.js",
   "scripts": {
     "test": "tsx --test test/*.test.ts",
-    "test:load": "node test/load.mjs",
+    "test:load": "node --import tsx test/load.mjs",
     "dev": "tsx server.ts",
     "start": "tsx server.ts --production",
+    "build:cdn": "tsc --noEmit && node scripts/build-cdn.mjs",
     "build": "tsc --noEmit && vite build"
   },
   "keywords": [],

@@ -1,15 +1,19 @@
 import {applyDuel,pickDuel,type RaceSkill} from './duels.ts'
+import {openingAt} from './opening.ts'
 
 export interface Runner {id:string;color:string;active:boolean;rev:number}
 export interface Profile {name:string;photo?:string}
 export interface Member {id:string;nickname:string}
 export const nicknameLimit=12
-export const tracks={coast:'해안 서킷',desert:'황금 사막'}
+export const tracks={coast:'해안 서킷',desert:'황금 사막',glacier:'빙판 대참사',volcano:'화산 대탈출',jungle:'정글 대소동'}
 export type Track=keyof typeof tracks
+export const isTrack=(value:unknown):value is Track=>typeof value==='string'&&Object.hasOwn(tracks,value)
+export const trackOptions={...tracks,random:'랜덤'}
+export type TrackOption=keyof typeof trackOptions
 export interface Room {
-  code:string;host:string;people:Member[];allowEdits:boolean;track:Track
+  code:string;host:string;creator:string;people:Member[];allowEdits:boolean;track:TrackOption
   players:Runner[];votes:Record<string,string[]>;heartLimit:number;top:number
-  race:null|{seed:number;start:number;end:number;voters:Member[]}
+  race:null|{seed:number;start:number;end:number;track:Track;voters:Member[]}
 }
 export const palette=['#ff6029','#2675ff','#b754eb','#57d73f','#f2b211','#00b9ad','#ff467b','#8059ff','#8b9bb3','#a45236','#127ec1','#e32935']
 export const bossNames=['태양 대장','문어 대왕','침공 우주선']
@@ -30,14 +34,37 @@ export const attackSeconds=[2.35,2.7,1.05]
 export const dt=1/20
 export const skillTime=15
 export const extraSkillChance=.25
-export const terrainNames={mine:'지뢰 폭발',swamp:'늪에 빠짐',pad:'가속 발판',storm:'모래바람 감속',antlion:'개미귀신에 붙잡힘'}
 export const stormSeconds=2.4,trapSeconds=1.35
+export const terrain={
+  mine:{name:'지뢰밭',seconds:.78,sound:'mine'},swamp:{name:'진흙 늪',seconds:1.6,sound:'swamp'},
+  pad:{name:'가속 발판',seconds:1.8,sound:'pad'},storm:{name:'모래바람',seconds:stormSeconds,sound:'jump'},
+  antlion:{name:'개미귀신',seconds:trapSeconds,sound:'blast'},
+  slip:{name:'미끄러짐',seconds:1.45,sound:'jump'},avalanche:{name:'눈사태',seconds:1.85,sound:'blast'},
+  crack:{name:'얼음 깨짐',seconds:1.15,sound:'mine'},penguin:{name:'펭귄 돌진',seconds:1.05,sound:'blast'},
+  meteor:{name:'운석 낙하',seconds:1.05,sound:'mine'},eruption:{name:'화산 폭발',seconds:1.45,sound:'blast'},
+  geyser:{name:'간헐천 슈퍼점프',seconds:1.85,sound:'pad'},
+  gorilla:{name:'고릴라 추격',seconds:2.3,sound:'blast'},banana:{name:'바나나 껍질',seconds:1.2,sound:'jump'},
+  vine:{name:'덩굴 이동',seconds:2.15,sound:'pad'},croc:{name:'악어',seconds:1.35,sound:'mine'}
+} as const
+export type Terrain=keyof typeof terrain
+export const courseEvents:Record<Track,Terrain[]>={
+  coast:['mine','swamp','pad'],desert:['antlion','storm','pad'],
+  glacier:['slip','avalanche','crack','penguin'],
+  volcano:['meteor','eruption','geyser'],jungle:['gorilla','banana','vine','croc']
+}
+export const bonus=(k:Terrain)=>k==='pad'||k==='geyser'||k==='vine'
+export const avoidAction=(k:Terrain)=>k==='storm'?'버티기':k==='gorilla'?'따돌리기':k==='slip'?'균형 잡기':'점프'
 export const dodgeChance=.5
-export type Obstacle={kind:keyof typeof terrainNames;who:number;distance:number;at:number;dodged:boolean}
+export type Obstacle={kind:Terrain;who:number;distance:number;at:number;dodged:boolean}
+export function rideHeight(kind:Terrain,age:number){
+  const p=age/terrain[kind].seconds
+  if(p<=0||p>=1)return 0
+  return kind==='geyser'?5.6*4*p*(1-p):kind==='vine'?3.3*Math.sin(Math.PI*p):0
+}
 // Use course distance so even a runner changing pace lands beyond the far edge.
 export function jumpHeight(h:Obstacle,distance:number){
-  if(!h.dodged||h.kind==='storm')return 0
-  const mine=h.kind==='mine'||h.kind==='antlion'
+  if(!h.dodged||avoidAction(h.kind)!=='점프')return 0
+  const mine=h.kind!=='swamp'&&h.kind!=='croc'&&h.kind!=='crack'
   const p=(distance-h.distance+(mine?5:3))/(mine?10:18)
   return p<=0||p>=1?0:4*p*(1-p)*(mine?1.85:2.35)
 }
@@ -71,13 +98,14 @@ export function simulate(seed:number,count:number,track:Track='coast'){
   const spacing=Math.min(1.95,4.5/Math.max(1,events.length-1))
   const shotTime=Math.min(4.15,skillTime/events.length)
   const hazards:Obstacle[]=[]
-  const kinds:Obstacle['kind'][]=track==='desert'?['antlion','storm','pad']:['mine','swamp','pad']
+  const kinds=[...courseEvents[track]]
+  const bases=kinds.length===4?[87,192,301,goal*.569]:[125,275,goal*.578]
   // The shared race seed makes each lane's roll identical for every spectator.
-  for(const base of [125,275,goal*.578]){
+  for(const base of bases){
     const kind=kinds.splice(Math.floor(rand()*kinds.length),1)[0]
-    const lanes=[...indices], distance=Math.round(base+rand()*42)
-    const size=kind==='pad'?Math.min(count-1,1+Math.floor(rand()*Math.ceil(count/4))):count
-    for(let i=0;i<size;i++)hazards.push({kind,who:draw(lanes),distance,at:Infinity,dodged:kind!=='pad'&&rand()<dodgeChance})
+    const lanes=[...indices], distance=Math.round(base+rand()*(bases.length===4?19:42))
+    const size=bonus(kind)?Math.min(count-1,1+Math.floor(rand()*Math.ceil(count/4))):count
+    for(let i=0;i<size;i++)hazards.push({kind,who:draw(lanes),distance,at:Infinity,dodged:!bonus(kind)&&rand()<dodgeChance})
   }
   const byLane=indices.map(i=>hazards.filter(h=>h.who===i))
   let duel:RaceSkill|undefined
@@ -107,12 +135,33 @@ export function simulate(seed:number,count:number,track:Track='coast'){
       for(const h of byLane[i]){
         if(prev[i]>=h.distance&&h.at===Infinity)h.at=t-dt
         const elapsed=t-h.at
-        if(elapsed<0||h.dodged)continue
-        if(h.kind==='mine'&&elapsed<.78)speed=-3
-        if(h.kind==='swamp'&&prev[i]<h.distance+12)speed*=.48
-        if(h.kind==='storm'&&elapsed<stormSeconds)speed*=.62
-        if(h.kind==='antlion'&&elapsed<trapSeconds)speed*=.18
-        if(h.kind==='pad'&&elapsed<1.8)speed+=6
+        if(elapsed<0)continue
+        if(h.kind==='swamp'){
+          if(!h.dodged&&prev[i]<h.distance+12)speed*=.48
+          continue
+        }
+        if(elapsed>=terrain[h.kind].seconds)continue
+        if(h.dodged){
+          if(h.kind==='slip'||h.kind==='gorilla')speed+=3
+          continue
+        }
+        switch(h.kind){
+          case 'mine': speed=-3;break
+          case 'storm': speed*=.62;break
+          case 'antlion': speed*=.18;break
+          case 'pad': speed+=6;break
+          case 'slip': speed*=.52;break
+          case 'avalanche': speed*=.44;break
+          case 'crack': speed*=.15;break
+          case 'penguin': speed=elapsed<.46?-7:speed*.62;break
+          case 'meteor': speed=elapsed<.55?-6:speed*.5;break
+          case 'eruption': speed*=.3;break
+          case 'geyser': speed+=8;break
+          case 'gorilla': speed*=elapsed<1.05?1.12:.27;break
+          case 'banana': speed*=.36;break
+          case 'vine': speed+=5.8;break
+          case 'croc': speed*=.24;break
+        }
       }
       return speed
     })
@@ -138,7 +187,7 @@ export function simulate(seed:number,count:number,track:Track='coast'){
     const speeds=indices.map(i=>(frames[k+1][i]-frames[k][i])/dt)
     const distances=indices.map(i=>frames[k][i]+speeds[i]*(s-k)*dt)
     const ranks=[...indices].sort((a,b)=>finished[a]<=time||finished[b]<=time?finished[a]-finished[b]:distances[b]-distances[a])
-    const row=rows.find(r=>time>r.first.at-1.75&&time<r.last.at+(r.kind==='storm'?stormSeconds:1.6))
+    const row=rows.find(r=>time>r.first.at-1.75&&time<r.last.at+Math.max(1.6,terrain[r.kind].seconds))
     const incident=row?.first
     const jumps=indices.map(i=>byLane[i].reduce((height,h)=>height+jumpHeight(h,distances[i]),0))
     const active=events.filter(e=>time>=e.start&&time<e.start+skillTime&&time<finished[e.who]&&(e.target<0||time<finished[e.target]))
@@ -149,7 +198,7 @@ export function simulate(seed:number,count:number,track:Track='coast'){
     const feature=duel?events[age<3.4||age>=8.7&&age<12.1?0:
       1+Math.floor((age-3.4-(age>=12.1?3.4:0))/cut)]:events[Math.floor(age/shotTime)]
     const spotlight=active.includes(feature)?feature:undefined
-    return {speeds,distances,ranks,incident,row,jumps,goal:time<impact?initialGoal:goal,active,spotlight,
+    return {opening:openingAt(time,count),speeds,distances,ranks,incident,row,jumps,goal:time<impact?initialGoal:goal,active,spotlight,
       interaction,...finishMotion(time,goal),
       boss:time>=bossStart&&time<bossStart+5}
   }

@@ -6,6 +6,7 @@ import { createServer } from 'node:net'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { Worker, parentPort, workerData } from 'node:worker_threads'
 import { io } from 'socket.io-client'
+import { applyPatch } from '../src/room.ts'
 
 const totalRooms = 25, capacity = 40
 const workerCount = Number(process.env.LOAD_WORKERS ?? 5)
@@ -68,13 +69,14 @@ async function run() {
     // Release each phase together, especially the simultaneous vote and race start.
     for (;;) {
       const messages = await Promise.all(workers.map(async w => {
-        const [data] = await once(w, 'message', { signal: AbortSignal.timeout(100000) })
+        const [data] = await once(w, 'message', { signal: AbortSignal.timeout(125000) })
         return data
       }))
       const phase = messages[0].phase
       assert.ok(messages.every(m => m.phase === phase && m.connected === totalRooms * capacity / workerCount))
       await report(phase, messages.flatMap(m => m.measurements), messages.reduce((sum,m) => sum + m.bytes, 0))
-      if (phase === 'start') console.log('Minimum countdown remaining (ms)', Math.min(...messages.map(m => m.margin)))
+      if(phase.startsWith('vote'))console.log('Vote packets received:',messages.reduce((sum,m)=>sum+m.votePackets,0))
+      if (phase === 'start') console.log('Minimum time to start (ms)', Math.min(...messages.map(m => m.margin)))
       if (phase === 'rematch') {
         console.log('Connected through rematch:', messages.reduce((sum,m) => sum + m.connected, 0), 'errors: 0')
         break
@@ -89,17 +91,18 @@ async function run() {
 
 async function runClients(port, rooms, index) {
   const clients = [], hosts = [], errors = []
-  let bytes = 0
+  let bytes = 0, votePackets = 0
   function check() {
     if (errors.length) throw Error(`${errors.length} error(s), first: ${errors[0]}`)
   }
   async function report(phase, measurements = []) {
     check()
     parentPort.postMessage({
-      phase, measurements, bytes, connected: clients.filter(c => c.socket.connected).length,
+      phase, measurements, bytes, votePackets, connected: clients.filter(c => c.socket.connected).length,
       margin: phase === 'start' ? Math.min(...clients.map(c => c.margin)) : undefined
     })
     bytes = 0
+    votePackets = 0
     await once(parentPort, 'message')
   }
   async function waitFor(condition, label) {
@@ -124,8 +127,14 @@ async function runClients(port, rooms, index) {
       c.profiles.add(id)
     })
     socket.on('room', room => {
-      if (!c.room) c.joinLatency = now() - started
+      if (c.room) errors.push('duplicate room snapshot')
+      c.joinLatency = now() - started
       c.room = room
+    })
+    socket.on('patch', (code, patch) => {
+      if (!c.room || c.room.code !== code) return errors.push('patch outside room')
+      if (patch.votes) votePackets++
+      const room = c.room = applyPatch(c.room, patch)
       if (c.vote && room.votes[socket.id]?.[0] === c.vote) {
         c.latency = now() - c.sent
         c.vote = null

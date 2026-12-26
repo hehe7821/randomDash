@@ -5,7 +5,7 @@ import {createEffects} from './effects'
 import {createHazards} from './hazards'
 import type {Footfall} from './steps'
 import {magnet,piggyback,parcel,parachute,kickAt,landAt,mountAt} from './duels'
-import {simulate,skillTime,bossStart,bossImpact,attackSeconds,laneX,initialGoal,extendedGoal,stormSeconds,trapSeconds,type Runner,type Profile} from './race'
+import {simulate,skillTime,bossStart,bossImpact,attackSeconds,laneX,initialGoal,extendedGoal,stormSeconds,rideHeight,terrain as events,type Runner,type Profile} from './race'
 type Race=ReturnType<typeof simulate>
 export type Frame=ReturnType<Race['frame']>
 export function stage(node:HTMLElement){
@@ -80,7 +80,7 @@ export function stage(node:HTMLElement){
      if(homeCam===1)camera(-9,8+offset*3,16,4,1,-20,55)
      if(homeCam===2)camera(-5+offset*3,2.1,-390+offset*12,2,2,-435,58)
    }else{
-     const {ranks,distances,speeds,active,boss,goal,incident,spotlight,interaction}=frame
+     const {ranks,distances,speeds,active,boss,goal,incident,spotlight,interaction,opening}=frame
      const lead=distances[ranks[0]], count=racers.length
      const lane=(i:number)=>laneX(i,count)
      terrain.update(t,distances)
@@ -117,25 +117,38 @@ export function stage(node:HTMLElement){
      grounded.clear()
      racers.forEach(({root,animate},i)=>{
        root.position.set(lanes[i],heights[i]+frame.jumps[i],-distances[i])
-       const wind=frame.row?.kind==='storm'?frame.row.lanes.find(h=>h.who===i&&t>=h.at&&t<h.at+stormSeconds):undefined
-       const caught=frame.row?.kind==='antlion'&&frame.row.lanes.some(h=>h.who===i&&!h.dodged&&t>=h.at&&t<h.at+trapSeconds)
+       const effect=race!.hazards.find(h=>h.who===i&&t>=h.at&&t<h.at+events[h.kind].seconds)
+       const wind=effect?.kind==='storm'?effect:undefined
+       const kind=effect&&!effect.dodged?effect.kind:undefined
+       const sec=effect?t-effect.at:0,u=effect?sec/events[effect.kind].seconds:0
+       const caught=kind==='antlion'||kind==='croc'||kind==='avalanche'||kind==='crack'||kind==='gorilla'&&sec>1.05
+       const spinning=kind==='slip'||kind==='banana'
+       const crash=kind==='meteor'||kind==='penguin'||kind==='eruption'||kind==='mine'
+       const riding=kind==='geyser'||kind==='vine'
        const gust=wind?smooth(t-wind.at,0,.18)*smooth(wind.at+stormSeconds-t,0,.2):0
        root.rotation.z=wind?gust*(wind.dodged?.09:-.22+.045*Math.sin(t*19)):caught?.11*Math.sin(t*21):0
-       const mine=race!.hazards.find(h=>h.kind==='mine'&&!h.dodged&&h.who===i&&t>=h.at&&t<h.at+.8)
-       if(mine)root.position.y=1.5*Math.sin(Math.PI*(t-mine.at)/.8)
+       root.rotation.y=spinning?Math.PI*2*u:0
+       if(spinning){
+         root.position.x+=.43*Math.sin(u*Math.PI*2)
+         root.rotation.z=arc(u)*(kind==='banana'?1.38:.65)
+       }
+       if(crash)root.position.y=(kind==='eruption'?3.3:1.5)*arc(u)
+       if(kind==='crack')root.position.y=-.98*arc(u)
+       if(riding)root.position.y=heights[i]=rideHeight(kind,sec)
        const elapsed=t-bossImpact
        const struck=boss&&race!.targets.includes(i)&&elapsed>=0&&elapsed<attackSeconds[race!.attack]
        if(struck&&race!.attack===2){
          const u=elapsed/attackSeconds[2]
          root.position.y=3.5*4*u*(1-u)
          root.rotation.x=-Math.PI*2*u
-       }else root.rotation.x=0
-       const hit=mine||caught||i===stunned||struck&&(race!.attack===2||elapsed<.55)
+       }else root.rotation.x=kind==='penguin'||kind==='meteor'?-Math.PI*2*u:0
+       const hit=crash||spinning||caught||i===stunned||struck&&(race!.attack===2||elapsed<.55)
        const passenger=i===interaction?.who&&interaction.skill===piggyback&&age>=mountAt&&age<kickAt
-       const mode=t<0?'idle':t>=race!.finished[i]?'win':hit?'hit':frame.jumps[i]>0||i===leaping?'jump':passenger?'passenger':heights[i]>0?'ride':'run'
+       const mode=t<0?'idle':t>=race!.finished[i]?'win':hit?'hit':kind==='vine'?'swing':frame.jumps[i]>0||i===leaping||kind==='geyser'?'jump':passenger?'passenger':heights[i]>0?'ride':'run'
        if(mode==='run'&&speeds[i]>0)grounded.add(i)
        const crouch=passenger?smooth(age,kickAt-.7,kickAt):wind?.dodged?gust:0
-       animate(t,speeds[i],mode,crouch)
+       const greeting=opening?.shot==='parade'?1-smooth(Math.abs(opening.cursor-i),.14,.52):0
+       animate(t,speeds[i],mode,crouch,greeting)
      })
      if(interaction){
        const {slot,skill,who,target}=interaction
@@ -148,7 +161,23 @@ export function stage(node:HTMLElement){
        shot=tick;focus=ranks[0]
      }
      const sprint=goal-lead<38
-     if(t<0){
+     if(opening?.shot==='title'){
+       const pan=smooth(opening.u,0,1),tilt=smooth(opening.u,.19,1)
+       // Start high in the sky, then reveal the gantry beneath the race title.
+       const distance=Math.max(16,span*.78*narrow)
+       camera(7.4-11*pan,1.4+4.1*pan,-distance-14*(1-pan),0,3.1+17*(1-tilt),0,54)
+     }else if(opening?.shot==='parade'){
+       const x=lane(opening.cursor),arc=Math.sin(Math.PI*opening.u)
+       const depth=Math.max(2.86,2.33/cam.aspect)+.32*(1-arc)
+       camera(x-.32+.65*opening.u,1.02+.43*arc,-depth,x,1.23,0,42)
+     }else if(opening?.shot==='straight'){
+       const u=opening.u
+       camera(0,.32+.68*u,-1.1-14*u,0,1.36,-44,67)
+     }else if(opening?.shot==='grid'){
+       const u=smooth(opening.u,0,1)
+       const side=Math.min(11.55,lane(count-1)+3.1)
+       camera(side-1.8*u,2.5+2.7*u,2.45+1.05*u,lane(count-1)*.37*(1-u),1,-.52,58)
+     }else if(t<0){
        const z=Math.max(6,span*.75*narrow)
        camera(3*Math.sin(t*.51),2.2-t*.45,-z+t*.9,0,1.6,0,52)
      }else if(frame.gateShot){
@@ -189,6 +218,21 @@ export function stage(node:HTMLElement){
      }else if(watch<0&&sprint){
        const z=Math.max(8,span*.84*narrow)
        camera(-2,3.7,-goal-z,0,1,-Math.min(goal+4,lead),56)
+     }else if(watch<0&&incident&&!spotlight&&race.track!=='coast'&&race.track!=='desert'){
+       const {kind}=incident
+       const selected=frame.row!.lanes.find(h=>!h.dodged)??incident
+       const i=selected.who,x=lane(i),z=-distances[i],y=racers[i].root.position.y
+       const approach=smooth(selected.at-t,0,1.65)
+       const flying=kind==='geyser'||kind==='vine'||kind==='eruption'
+       const chase=kind==='gorilla',oncoming=kind==='penguin'||kind==='avalanche'
+       const ahead=oncoming?1:-1,side=Math.sign(x||1)
+       const distance=(flying?9:chase?6.8:7.5)+approach*4
+       const target=z-(oncoming?2:0)+(chase?1.7:0)
+       const dx=side*Math.min(11.8-Math.abs(x),flying||oncoming?5.2:chase?2.6:3.55)
+       const overhead=kind==='meteor'||kind==='eruption'
+       const wide=overhead?smooth(selected.at-t+.18,0,.72):0
+       camera(x+dx,3.3+approach*2.4+Math.max(0,y)*.55+wide*3,z+ahead*(distance+wide*7)*narrow,
+         x,1.08+Math.max(0,y)*.67+wide*1.9,target,56)
      }else if(watch<0&&incident?.kind==='storm'&&!spotlight){
        const runner=frame.row!.lanes.find(h=>!h.dodged)??incident
        const x=lane(runner.who),z=-distances[runner.who]

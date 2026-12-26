@@ -3,10 +3,11 @@ import '@fontsource/barlow-condensed/900-italic.css'
 import '@fontsource/racing-sans-one'
 import './style.css'
 import {io} from 'socket.io-client'
+import {applyPatch,type RoomPatch} from './room'
 import {createElement,Plus,LogIn,ArrowUpRight,Volume2,VolumeX,Maximize,Minimize,CircleHelp,Video,ChevronLeft,ChevronRight,Copy,Users,Flag,LogOut,Trash2,Pencil,Heart,Check,Play,X,Camera,Trophy,Zap,Skull,RotateCcw,ImagePlus, type IconNode} from 'lucide'
 import {faceCanvas} from './runner'
 import {stage,type Frame} from './stage'
-import {attacks,bossNames,bossImpact,simulate,skillTime,terrainNames,nicknameLimit,initialGoal,extendedGoal,tracks,stormSeconds,type Profile,type Room,type Runner} from './race'
+import {attacks,bossNames,bossImpact,simulate,skillTime,terrain,nicknameLimit,initialGoal,extendedGoal,tracks,trackOptions,courseEvents,bonus,avoidAction,type TrackOption,type Profile,type Room,type Runner} from './race'
 import {skills} from './effects'
 import {duelCaption} from './duels'
 import {muted,play,toggleSound,audioScreen,running,getVolume,setVolume,type Channel} from './sound'
@@ -37,6 +38,7 @@ const profile=(p:Runner)=>profiles.get(p.id)??{name:'선수 '+pad(room!.players.
 const host=()=>room?.host===socket.id
 const canEdit=()=>host()||!!room?.allowEdits
 const rule=()=>room?.top?'TOP '+room.top:'꼴찌'
+const trackDetails=(key:TrackOption)=>key==='random'?'경기 시작 때마다 경기장을 무작위로 뽑아요.':courseEvents[key].map(k=>terrain[k].name).join(' · ')
 function supporters(r:Room,p:Runner){
  const voters=(r.race?.voters??r.people).filter(m=>r.votes[m.id]?.includes(p.id))
  const names=voters.map(m=>`<bdi class="${m.id===socket.id?'mine':''}">${esc(m.nickname)}</bdi>`)
@@ -115,9 +117,29 @@ function members(r:Room){
  <ul aria-label="접속자 목록">${r.people.map(m=>`<li class="${m.id===r.host?'owner':''}">
  ${m.id===r.host?icon(Crown):''}<bdi>${esc(m.nickname)}</bdi>${m.id===r.host?'<b>방장</b>':''}${m.id===socket.id?'<b>나</b>':''}</li>`).join('')}</ul></div>`
 }
+function refreshVotes(old:Room,r:Room,changed:Room['votes']){
+ const affected=new Set<string>()
+ for(const [id,picks] of Object.entries(changed)){
+   for(const runner of old.votes[id]??[])affected.add(runner)
+   for(const runner of picks)affected.add(runner)
+ }
+ const mine=r.votes[socket.id!]??[]
+ $('.myHearts').lastChild!.textContent=` 내 하트 ${mine.length} / ${r.heartLimit}`
+ for(const p of r.players){
+   if(!affected.has(p.id))continue
+   const button=$(`.heart[data-id="${p.id}"]`),card=button.closest('article')!
+   const fans=supporters(r,p),picked=mine.includes(p.id)
+   button.setAttribute('aria-label',`${profile(p).name} 응원 ${fans.count}표`)
+   button.setAttribute('aria-pressed',String(picked))
+   button.classList.toggle('picked',picked)
+   button.lastChild!.textContent=' '+fans.count
+   card.querySelector('.supporters')?.remove()
+   if(fans.html)card.insertAdjacentHTML('beforeend',fans.html)
+ }
+}
 function lobby(){
  const r=room!,mine=host(),editable=canEdit(),n=r.players.filter(p=>p.active).length
- engine?.select(r.track)
+ engine?.select(r.track==='random'?'coast':r.track)
  const picks=r.votes[socket.id!]??[]
  const pos=$('.roster')?.scrollTop||0
  const memberPos=$('.people ul')?.scrollTop||0
@@ -136,9 +158,10 @@ function lobby(){
  ${members(r)}
  <section class="panel players">
  <div class="row"><h2>경기장</h2>${mine?'':'<span class="trackHint">방장이 선택해요</span>'}</div>
- <div class="tracks" role="group" aria-label="경기장 선택">${Object.entries(tracks).map(([key,title])=>
-   `<button data-act="track" data-id="${key}" aria-pressed="${r.track===key}" ${mine?'':'disabled'}>
-   <strong>${title}</strong><span>${key==='desert'?'모래바람 · 개미귀신':'지뢰 · 진흙 늪'}</span>${r.track===key?icon(Check):''}</button>`).join('')}</div>
+ <div class="tracks" role="group" aria-label="경기장 선택">${(Object.keys(trackOptions) as TrackOption[]).map(key=>
+   `<button data-act="track" data-id="${key}" title="${trackDetails(key)}" aria-pressed="${r.track===key}" ${mine?'':'disabled'}>
+   <strong>${trackOptions[key]}</strong>${r.track===key?icon(Check):''}</button>`).join('')}</div>
+ <div class="trackEvents" aria-live="polite">${icon(Zap)}${trackDetails(r.track)}</div>
  <div class="row"><h2>선수 명단 <em>${n} / 12</em></h2>${editable?`<button data-act="add" class="add" ${r.players.length>=12?'disabled':''}>${icon(Plus)} 선수 추가</button>`:''}</div>
  <div class="row rosterbar">
  ${mine?`<button data-act="allowEdits" role="switch" aria-checked="${r.allowEdits}" class="editSwitch"><i></i>참가자도 선수 편집</button>`:`<span>${editable?'참가자도 편집 가능':'방장만 편집 가능'}</span>`}
@@ -163,7 +186,7 @@ function lobby(){
 function raceScreen(){
  const r=room!
  dialog.close()
- sim=simulate(r.race!.seed,r.players.filter(p=>p.active).length,r.track)
+ sim=simulate(r.race!.seed,r.players.filter(p=>p.active).length,r.track==='random'?r.race!.track:r.track)
  entrants=r.players.filter(p=>p.active).map(p=>({
    ...p,name:profile(p).name,photo:profile(p).photo||face(r.players.indexOf(p))
  }))
@@ -178,6 +201,7 @@ function raceScreen(){
  <button class="endRace" data-act="endRace" ${host()?'':'hidden'}>${icon(Flag)}경기 종료</button>
  <div class="ranking"><div class="heading"><span>${rule()}</span><b id="clock"></b></div><div id="order"></div></div>
  <div id="labels">${entrants.map(p=>`<span style="--team:${p.color}">${esc(p.name)}</span>`).join('')}</div>
+ <div id="opening" hidden></div>
  <div id="event"></div><div id="count"></div><div id="glare" aria-hidden="true"></div>
  <footer><div class="spectate">${btn('prev','이전 선수',ChevronLeft)}<button data-act="auto" title="자동 중계로 전환"></button>${btn('next','다음 선수',ChevronRight)}</div>${utilities()}</footer>`)
  spectator(-1)
@@ -186,16 +210,48 @@ function spectator(id:number){
  watched=id;engine?.watch(id)
  $('[data-act=auto]').innerHTML=icon(Video)+(id<0?'자동 중계':esc(entrants[id].name)+' · 자동으로')
 }
+function openingHud(shot:NonNullable<Frame['opening']>){
+ const overlay=$('#opening')
+ overlay.hidden=false
+ const key=shot.shot==='parade'?'lane'+shot.index:shot.shot
+ if(overlay.dataset.shot!==key){
+   overlay.dataset.shot=key
+   const r=room!
+   if(shot.shot==='title'){
+     const creator=r.creator??r.people[0].nickname
+     overlay.innerHTML=`<div class="cupTitle">
+       ${brand}
+       <h1 style="--letters:${Math.max(8,[...creator].length+5)}"><bdi>${esc(creator)}</bdi>의 <em>레이스</em></h1>
+       <div class="cupInfo">${icon(Flag)} ${tracks[sim!.track]} <i></i> ${initialGoal} m <i></i> ${entrants.length}명 출전</div>
+     </div>`
+   }else if(shot.shot==='parade'){
+     const runner=entrants[shot.index],fans=supporters(r,runner)
+     overlay.innerHTML=`<div class="entryCard" style="--team:${runner.color}">
+       <div class="entryLane">LANE <strong>${pad(shot.index+1)}</strong></div>
+       <bdi>${esc(runner.name)}</bdi>
+       <span>${icon(Heart)} ${fans.count}</span>
+     </div>`
+   }else overlay.replaceChildren()
+ }
+ if(shot.shot==='title'||shot.shot==='parade'){
+   const u=shot.shot==='title'?shot.u:shot.progress
+   const fade=shot.shot==='title'?Math.max(0,Math.min(1,u*8,(1-u)*8)):
+     Math.max(0,Math.min(1,(.24-Math.abs(shot.cursor-shot.index))*8))
+   overlay.style.setProperty('--show',String(fade))
+ }
+}
 function hud(t:number,f:Frame){
+ if(f.opening)return openingHud(f.opening)
+ if(!$('#opening').hidden)$('#opening').hidden=true
  const s=sim!,lead=f.distances[f.ranks[0]]
  const ev=watched<0?f.spotlight:f.interaction?.target===watched?f.interaction:f.active.find(e=>e.who===watched)
- const hazard=watched<0?f.incident:s.hazards.find(h=>h.who===watched&&t>=h.at-1.4&&t<h.at+(h.kind==='storm'?stormSeconds:1.5))
+ const hazard=watched<0?f.incident:s.hazards.find(h=>h.who===watched&&t>=h.at-1.4&&t<h.at+Math.max(1.5,terrain[h.kind].seconds))
  const count=t<0?(t<-3?'READY':String(Math.ceil(-t))):t<.85?'GO!':''
  if($('#count').textContent!==count)$('#count').textContent=count
  const reached=hazard&&t>=hazard.at
  const impact=t-bossImpact
  const bossCue=(impact<0?['solarCharge','octopus','ufo'] as const:['sun','ink','blast'] as const)[s.attack]
- const terrainCue=hazard?.kind==='storm'?'jump':hazard?.dodged?'jump':hazard?.kind==='antlion'?'blast':hazard?.kind
+ const terrainCue=hazard&&!hazard.dodged?terrain[hazard.kind].sound:'jump'
  const cue=count||(f.boss?bossCue:ev?'skill'+ev.skill:reached?terrainCue!:'')
  if(s.attack===0){
    const intensity=Math.max(0,Math.min(1,(impact+.32)/.48,(.62-impact)/.46))
@@ -235,19 +291,20 @@ function hud(t:number,f:Frame){
   $('#order').innerHTML=f.ranks.map((i,j)=>`<button data-act="watch" data-id="${i}" class="${watched===i?'focused':''}"><b>${j+1}</b><i style="background:${entrants[i].color}"></i><span>${esc(entrants[i].name)}</span>${s.finished[i]<=t?icon(Flag):room!.votes[socket.id!]?.includes(entrants[i].id)?icon(Heart):''}</button>`).join('')
  }
  let note=''
- if(f.gateShot)note=`<b>${icon(Flag)} 결승선 이동</b> ${initialGoal}m → ${extendedGoal}m <em>+80m</em>`
+ if(t<1.6&&room!.track==='random')note=`<b>${icon(Flag)} 랜덤 경기장</b> ${tracks[s.track]}`
+ else if(f.gateShot)note=`<b>${icon(Flag)} 결승선 이동</b> ${initialGoal}m → ${extendedGoal}m <em>+80m</em>`
  else if(f.boss)note=`<b class="boss">${icon(Skull)} ${bossNames[s.attack]}</b> ${attacks[s.attack]}<div class="victims">${s.targets.map(i=>esc(entrants[i].name)).join(' · ')}</div>`
  else if(ev&&ev.target>=0)note=`<b>${icon(Zap)} ${skills[ev.skill]}</b> ${duelCaption(ev.skill,t-ev.start)}<div class="victims">${esc(entrants[ev.who].name)} → ${esc(entrants[ev.target].name)}</div>`
  else if(ev)note=`<b>${icon(Zap)} ${esc(entrants[ev.who].name)}</b> ${skills[ev.skill]} <em>${Math.ceil(skillTime-t+ev.start)}s</em>`
- else if(watched<0&&f.row&&f.row.kind!=='pad'){
-   const cleared=f.row.lanes.filter(h=>h.at<=t&&h.dodged).length
-   const titles={mine:'지뢰밭',swamp:'진흙 늪',storm:'모래바람',antlion:'개미귀신'}
-   const wind=f.row.kind==='storm'
-   const prompt=wind?'자세를 낮춰 버티기':'전 레인 점프 도전'
-   note=`<b>${titles[f.row.kind]}</b> ${reached?(wind?'버티기 성공 ':'점프 성공 ')+cleared+' / '+entrants.length:prompt}`
+ else if(watched<0&&f.row){
+   const {kind,lanes}=f.row,action=avoidAction(kind)
+   const cleared=lanes.filter(h=>h.at<=t&&h.dodged).length
+   const message=bonus(kind)?lanes.map(h=>esc(entrants[h.who].name)).join(' · '):
+     reached?`${action} 성공 ${cleared} / ${entrants.length}`:`전 레인 ${action} 도전`
+   note=`<b>${terrain[kind].name}</b> ${message}`
  }else if(hazard&&reached){
-   const good=hazard.kind==='pad'||hazard.dodged
-   note=`<b class="${good?'':'boss'}">${icon(good?Zap:Skull)} ${esc(entrants[hazard.who].name)}</b> ${hazard.dodged?(hazard.kind==='storm'?'모래바람 버티기 성공!':'점프 성공!'):terrainNames[hazard.kind]}`
+   const good=bonus(hazard.kind)||hazard.dodged
+   note=`<b class="${good?'':'boss'}">${icon(good?Zap:Skull)} ${esc(entrants[hazard.who].name)}</b> ${terrain[hazard.kind].name} ${hazard.dodged?avoidAction(hazard.kind)+' 성공!':good?'가속!':'피격!'}`
  }
  if($('#event').innerHTML!==note)$('#event').innerHTML=note
 }
@@ -333,7 +390,7 @@ document.addEventListener('click',async e=>{
  else if(act==='help')modal('게임 방법',`<ol><li>닉네임을 정하고 방을 만들거나 6자리 코드로 참가하세요. 비워 두면 게스트 이름이 붙어요.</li>
  <li>방장이 참가자 편집을 허용하면 함께 선수를 추가·삭제하고 이름, 사진, 출전 여부를 바꿀 수 있어요. 2~12명이 출전합니다.</li>
  <li>방장이 정한 하트 수만큼 서로 다른 선수를 응원하세요. 다시 누르면 취소돼요. 한도가 줄면 최근에 준 하트부터 남아요. 응원은 결과에 영향을 주지 않아요.</li>
- <li>방장이 경기장을 선택해요. 해안 서킷은 지뢰와 진흙 늪, 황금 사막은 모래바람과 개미귀신이 등장해요. 선수마다 50% 확률로 자동 회피하고, 파란 발판은 속도를 높여 줘요.</li>
+ <li>방장이 경기장 5개 중 하나를 고르거나 랜덤으로 설정할 수 있어요. 랜덤은 매 경기 시작 때 다시 뽑아요. 장애물은 선수마다 50% 확률로 피하고, 가속 발판·간헐천·덩굴은 일부 레인에서 속도를 높여 줘요.</li>
  <li>경기마다 보스 한 명이 등장합니다. 문어는 먹물로 감속시키고 우주선은 뒤로 날려요. 태양은 태양권으로 시야를 가려 감속시키고 결승선을 80m 미룹니다.</li>
  <li>선두가 약 70%를 달리면 무작위로 뽑힌 1명이 15초짜리 필살기를 써요. 나머지 선수도 각자 25% 확률로 발동해요. 순위표에서 선수를 누르면 집중 관전할 수 있어요.</li>
  <li>공격형 필살기는 한 경기에 최대 한 번 등장해요. 자석으로 선두를 끌어당기거나, 앞사람 등을 밟고 뛰어넘거나, 상대에게 낙하산과 반송 상자를 보낼 수 있어요. <a style="color:var(--lime)" href="/duels.html" target="_blank" rel="noopener">필살기 미리보기</a></li>
@@ -396,7 +453,16 @@ socket.on('sync',(to:string)=>{
    if(profiles.has(p.id))socket.emit('sync',to,p.id,p.rev,profiles.get(p.id))
  })
 })
-socket.on('room',(r:Room)=>{
+socket.on('room',updateRoom)
+socket.on('patch',(code:string,patch:RoomPatch)=>{
+ if(!room||room.code!==code)return
+ const next=applyPatch(room,patch)
+ if(view==='lobby'&&patch.votes&&Object.keys(patch).length===1){
+   refreshVotes(room,next,patch.votes)
+   room=next
+ }else updateRoom(next)
+})
+function updateRoom(r:Room){
  const old=room
  room=r
  if(!old){dialog.close();syncClock()}
@@ -417,7 +483,7 @@ socket.on('room',(r:Room)=>{
  }else if(!sim)raceScreen()
  else if(view==='results')results()
  else $('.endRace').hidden=!host()
-})
+}
 function loop(ms:number){
  requestAnimationFrame(loop)
  if(room?.race&&sim){

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type {Track} from './race'
+import {landscape,paintCourse,paintSky,regions} from './landscapes'
 
 // Scenery is described in course coordinates: lateral, elevation, metres from start.
 type Point = [number, number, number]
@@ -183,7 +184,7 @@ function sponsorAtlas() {
 
 // One vertex-coloured mesh and one sign mesh per course section. Static faces
 // use baked directional tints instead of per-object transforms and shadow maps.
-class Section {
+export class Section {
   private points:number[]=[]
   private shades:number[]=[]
   private panels:number[]=[]
@@ -608,9 +609,9 @@ export function createWorld(scene:T.Scene) {
   const print = new T.MeshBasicMaterial({map:sponsorAtlas(),side:T.DoubleSide,toneMapped:false})
   const roadTexture = asphalt()
   const coastSky=sky.material.map
-  const coast=new T.Group(),desert=new T.Group()
-  scene.add(coast,desert)
-  desert.visible=false
+  const coast=new T.Group(),alternate=new T.Group()
+  scene.add(coast,alternate)
+  alternate.visible=false
   roadTexture.repeat.set(1,50)
   const road = new T.Mesh(new T.PlaneGeometry(24.4,1200),new T.MeshBasicMaterial({map:roadTexture,toneMapped:false}))
   road.rotation.x = -Math.PI/2
@@ -649,30 +650,56 @@ export function createWorld(scene:T.Scene) {
     }
     section.attach(coast,paint,print)
   }
-  let sand:T.Texture, sunset:T.Texture
+  const motes=new Float32Array(520*3),seeds=generator(294)
+  for(let i=0;i<motes.length;i++)motes[i]=seeds()
+  const air=new T.BufferGeometry()
+  const points=new T.BufferAttribute(new Float32Array(motes.length),3)
+  air.setAttribute('position',points)
+  const weather=new T.Points(air,new T.PointsMaterial({size:.087,transparent:true,opacity:.78,depthWrite:false}))
+  weather.frustumCulled=false;weather.visible=false;scene.add(weather)
+  let current:Track='coast',cached:Track|undefined
+  let surfaceMap:T.Texture, panorama:T.Texture
   function select(track:Track){
-    const dry=track==='desert'
-    if(desert.visible===dry)return
-    if(dry&&!sand){
-      sand=sandTrack();sand.repeat.set(1,50)
-      sunset=desertSky()
+    if(current===track)return
+    current=track
+    const original=track==='coast'
+    const theme=track==='desert'||track==='coast'?null:regions[track]
+    if(track!=='coast'&&cached!==track){
+      // Keep the home scene and at most one alternate course resident.
+      alternate.traverse(m=>{if(m instanceof T.Mesh)m.geometry.dispose()})
+      alternate.clear()
+      surfaceMap?.dispose();panorama?.dispose()
+      if(track==='desert'){
+        surfaceMap=sandTrack();panorama=desertSky()
+      }else{
+        const roadCanvas=surface(768,768),dome=surface(2048,768)
+        paintCourse(roadCanvas,track,generator(327))
+        paintSky(dome,track,generator(807))
+        surfaceMap=texture(roadCanvas);panorama=texture(dome)
+      }
+      surfaceMap.repeat.set(1,50)
       const random=generator(824),ground=new Section()
-      ground.floor(0,-.2,500,760,1800,0xeaa052)
+      ground.floor(0,theme?-.5:-.2,500,760,1800,theme?.ground??0xeaa052)
       grid(ground,0,false)
-      ground.attach(desert,paint,print)
+      ground.attach(alternate,paint,print)
       for(let d=-100;d<1100;d+=100){
         const section=new Section()
-        desertSection(section,d,random)
-        section.attach(desert,paint,print)
+        if(track==='desert')desertSection(section,d,random)
+        else landscape(section,track,d,random)
+        section.attach(alternate,paint,print)
       }
+      cached=track
     }
-    desert.visible=dry;coast.visible=!dry
-    road.material.map=dry?sand:roadTexture
-    sky.material.map=dry?sunset:coastSky
-    scene.fog=dry?new T.Fog(0xffce91,40,232):new T.Fog(0xcaf0ff,45,270)
-    scene.background=new T.Color(dry?0xffd99c:0xcaf0ff)
-    sun.color.setHex(dry?0xffd197:0xfff2cd)
-    shadows.material.color.setHex(dry?0x702414:0x031537)
+    alternate.visible=!original;coast.visible=original
+    road.material.map=original?roadTexture:surfaceMap
+    sky.material.map=original?coastSky:panorama
+    const fog=theme?.fog??(original?0xcaf0ff:0xffce91)
+    scene.fog=new T.Fog(fog,current==='jungle'?24:43,current==='jungle'?154:254)
+    scene.background=new T.Color(fog)
+    sun.color.setHex(theme?.sun??(original?0xfff2cd:0xffd197))
+    shadows.material.color.setHex(theme?.shadow??(original?0x031537:0x702414))
+    weather.visible=!!theme
+    weather.material.color.setHex(current==='glacier'?0xffffff:current==='jungle'?0xfaff84:0xffae31)
   }
   return {
     select,
@@ -682,6 +709,16 @@ export function createWorld(scene:T.Scene) {
       sun.position.set(-24,41,15-focus)
       sky.rotation.y = time*.0019
       goal.position.z = -goalDistance
+      if(weather.visible){
+        const rise=current==='volcano'?2.8:current==='glacier'?-2.3:.45
+        for(let i=0;i<points.count;i++){
+          const z=motes[3*i+2]*94
+          const h=motes[3*i+1]*14+time*rise*(.62+.6*motes[3*i])
+          points.setXYZ(i,motes[3*i]*38-19+Math.sin(time*1.8+i),h-Math.floor(h/14)*14,
+            z-94*Math.floor((leadDistance+z+56)/94))
+        }
+        points.needsUpdate=true
+      }
     }
   }
 }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 import {stormSeconds,trapSeconds,type Obstacle} from './race'
+import {createEncounters} from './encounters'
 type Hazard = Obstacle & {x:number}
 const tau = Math.PI*2
 const ink = 0x181529, cyan = 0x00faff, mud = 0x744328
@@ -117,14 +118,15 @@ export function createHazards(scene:T.Scene) {
   const disk=pool(new T.CircleGeometry(1,24).rotateX(-Math.PI/2),transparent,96)
   const mine=pool(casing(),matte,12)
   const pond=pool(bog(),matte,12)
-  const ball=pool(new T.SphereGeometry(1,10,7),glossy,480)
+  const ball=pool(new T.SphereGeometry(1,10,7),glossy,650)
   const flare=pool(new T.IcosahedronGeometry(1,1),light,240)
   const halo=pool(new T.TorusGeometry(1,.038,5,32).rotateX(-Math.PI/2),light,160)
-  const block=pool(new T.BoxGeometry(),light,320)
+  const block=pool(new T.BoxGeometry(),light,560)
   const arrow=pool(chevron(),light,64)
   const grit=pool(new T.BoxGeometry(),transparent,680)
   const dust=pool(new T.IcosahedronGeometry(1,1),haze,52)
-  const fang=pool(new T.ConeGeometry(1,1,7),glossy,128)
+  const fang=pool(new T.ConeGeometry(1,1,7),glossy,180)
+  const encounter=createEncounters({ball,flare,block,grit,disk,halo,dust,fang})
 
   function antlion(age:number,dodged:boolean,offset:number){
     // Concentric sand shelves converge on a dark burrow. The jaws lunge
@@ -297,7 +299,8 @@ export function createHazards(scene:T.Scene) {
           }
         }
       }
-      else boost(age)
+      else if(h.kind==='pad')boost(age)
+      else if(age> -4)encounter(h,age,distances[h.who]-h.distance)
     }
     for(const mesh of pools) {
       mesh.visible=mesh.count>0

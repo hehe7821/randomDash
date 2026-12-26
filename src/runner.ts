@@ -283,7 +283,7 @@ function sample(phase: number, column: number) {
     u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a))))
 }
 
-type Mode = 'idle' | 'run' | 'ride' | 'hit' | 'win' | 'jump' | 'passenger'
+type Mode = 'idle' | 'run' | 'ride' | 'hit' | 'win' | 'jump' | 'passenger' | 'swing'
 export function createRunner(color: string, index: number, photo?: string) {
   const root = new THREE.Group()
   const rig = makeRig()
@@ -303,7 +303,7 @@ export function createRunner(color: string, index: number, photo?: string) {
   let previous = 0
   let phase = (index * .618) % 1
   let lean = 0
-  function animate(time: number, speed: number, mode: Mode, crouch=0) {
+  function animate(time: number, speed: number, mode: Mode, crouch=0, greeting=0) {
     const delta = time - previous
     previous = time
     const reset = delta < 0 || delta > .5
@@ -313,7 +313,7 @@ export function createRunner(color: string, index: number, photo?: string) {
     const twist = Math.cos(tau * phase)
     const bounce = Math.sin(tau * phase * 2)
     const run = mode === 'run', hit = mode === 'hit', ride = mode === 'ride', win = mode === 'win'
-    const jump = win ? Math.max(0, Math.sin(t * 2)) * .31 : hit ? .42 + .13 * Math.sin(t * 3) : 0
+    const jump = win ? Math.max(0, Math.sin(t * 2)) * .31 : hit ? .42 + .13 * Math.sin(t * 3) : greeting*.058*Math.max(0,Math.sin(t*2))
     const target = run ? THREE.MathUtils.smoothstep(speed, 3, 20) : 0
     lean = reset ? target : THREE.MathUtils.damp(lean,target,12,delta)
     const passenger=mode==='passenger'
@@ -327,6 +327,8 @@ export function createRunner(color: string, index: number, photo?: string) {
     tv.position.y = run ? .89 : .835
     tv.rotation.set(-pitch * (run ? .91 : .84) + .041 * Math.cos(t * 2),
       -yaw * .71 + (run ? .11 : .25) * Math.sin(t * .62), .04 * Math.sin(t * 1.3))
+    tv.rotation.y*=1-greeting*.87
+    tv.rotation.z+=greeting*(index%2?-.1:.1)
     for (const { s, arm, elbow, leg, knee, foot } of limbs) {
       if(passenger){
         leg.rotation.set(squat,0,s*.34)
@@ -334,6 +336,12 @@ export function createRunner(color: string, index: number, photo?: string) {
         foot.rotation.x=squat
         arm.rotation.set(.58-crouch*1.5,0,s*(.77+.08*Math.sin(t*3)))
         elbow.rotation.x=.57
+      }else if(mode==='swing'){
+        leg.rotation.set(.32+s*.36,0,s*.19)
+        knee.rotation.x=-1.14
+        foot.rotation.x=.43
+        arm.rotation.set(.12,0,s===1?2.54:-1.39)
+        elbow.rotation.x=.45
       }else if(mode==='jump'){
         leg.rotation.set(s===1?1.31:-.28,0,s*.15)
         knee.rotation.x=s===1?-1.16:-1.43
@@ -362,6 +370,11 @@ export function createRunner(color: string, index: number, photo?: string) {
         arm.rotation.set(ride ? .35 : -.28, 0, s * (wave ? 1.95 + .16 * Math.sin(3 * t)
           : ride ? 1.26 + s * .19 * Math.cos(t) : .28 + .075 * Math.cos(t)))
         elbow.rotation.x = wave ? .27 : ride ? .1 : .6 + .14 * Math.sin(t)
+        if(greeting&&s===(index%2?1:-1)){
+          arm.rotation.z+=s*greeting*(1.69+.27*Math.sin(t*3))
+          arm.rotation.x+=greeting*.6
+          elbow.rotation.x+=greeting*.45
+        }
       }
     }
     shadow.visible = !ride && !passenger && root.rotation.x===0

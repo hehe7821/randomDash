@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import {createSteps,type Footfall} from './steps'
 // A race never has a music track, even under the countdown.
 const bank={
@@ -45,7 +46,7 @@ export let muted=false
 function load(key:Clip){
  const file=bank[key][0]
  if(!buffers.has(file)){
-   const job=fetch('/audio/'+file+'.ogg').then(res=>{
+   const job=fetch((import.meta.env?.BASE_URL??'/')+'audio/'+file+'.ogg').then(res=>{
      if(!res.ok)throw Error(String(res.status))
      return res.arrayBuffer()
    }).then(data=>ctx!.decodeAudioData(data)).catch(error=>{

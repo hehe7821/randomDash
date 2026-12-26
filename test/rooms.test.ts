@@ -4,7 +4,10 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { io, type Socket } from 'socket.io-client'
-import { simulate, type Profile, type Room } from '../src/race.ts'
+import { simulate, isTrack, type Profile, type Room } from '../src/race.ts'
+import { applyPatch, type RoomPatch } from '../src/room.ts'
+import { openingSeconds } from '../src/opening.ts'
+import { setTimeout as sleep } from 'node:timers/promises'
 
 async function freePort() {
   const probe = createServer().listen(0, '127.0.0.1')
@@ -46,7 +49,15 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
     const syncRequests: string[] = []
     const notices: string[] = []
     let room: Room | undefined
-    socket.on('room', value => { room = value })
+    const patches:RoomPatch[]=[]
+    let snapshots=0
+    socket.on('room', value => { room = value; snapshots++ })
+    socket.on('patch',(code,patch:RoomPatch)=>{
+      assert.ok(room)
+      assert.equal(code,room.code)
+      patches.push(patch)
+      room=applyPatch(room,patch)
+    })
     socket.on('profile', (id, rev, value) => profiles.push([id, rev, value]))
     socket.on('sync', id => syncRequests.push(id))
     socket.on('notice', msg => notices.push(msg))
@@ -56,13 +67,15 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
     })
     const clock = () => socket.timeout(2500).emitWithAck('clock') as Promise<number>
     return {
-      socket, id: socket.id!, notices, profiles, syncRequests, clock,
+      socket, id: socket.id!, notices, profiles, syncRequests, clock, patches,
+      get snapshots(){return snapshots},
       get room() { assert.ok(room); return room },
       // A clock reply is ordered after events sent earlier to this socket.
       // A second reply from each peer flushes its copy of those broadcasts.
       async send(event: string, ...args: unknown[]) {
         socket.emit(event, ...args)
         await clock()
+        if(args[0]==='vote')await sleep(45)
         await Promise.all(sockets.filter(s => s !== socket && s.connected)
           .map(s => s.timeout(2500).emitWithAck('clock')))
       },
@@ -74,6 +87,7 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   const {code, players} = host.room
   assert.match(code, /^[A-Z0-9]{6}$/)
   assert.equal(host.room.host, host.id)
+  assert.equal(host.room.creator,'번개')
   assert.deepEqual(host.room.people, [{id:host.id,nickname:'번개'}])
   assert.equal(host.room.allowEdits,false)
   assert.equal(host.room.heartLimit,1)
@@ -83,6 +97,8 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   await guest.send('enter', code, '번개')
   assert.deepEqual(host.room.people, [{id:host.id,nickname:'번개'},{id:guest.id,nickname:'번개 #2'}])
   assert.deepEqual(host.room, guest.room)
+  assert.equal(host.snapshots,1)
+  assert.deepEqual(host.patches,[{joined:{id:guest.id,nickname:'번개 #2'}}])
   assert.deepEqual(host.syncRequests, [guest.id])
   const [first, second, third] = players
   const before = host.room
@@ -96,7 +112,16 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   await guest.send('change','profile','',{name:'추가'},0)
   assert.deepEqual(host.room,before)
   assert.deepEqual(host.profiles,[])
-  await guest.send('change', 'vote', first.id)
+  // Three fast toggles use the pending ballot, but send only the final selection.
+  const count=host.patches.length
+  const received=new Promise<void>(resolve=>host.socket.once('patch',()=>resolve()))
+  guest.socket.emit('change','vote',first.id)
+  guest.socket.emit('change','vote',first.id)
+  guest.socket.emit('change','vote',first.id)
+  await received
+  await guest.clock()
+  assert.deepEqual(host.patches.slice(count),[{votes:{[guest.id]:[first.id]}}])
+  assert.equal(host.snapshots,1)
   assert.deepEqual(host.room.votes[guest.id], [first.id])
   await guest.send('change', 'vote', second.id)
   assert.deepEqual(host.room.votes, {[guest.id]: [second.id]})
@@ -156,10 +181,11 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   assert.equal(host.room.players[0].rev,1)
   await guest.send('change', 'vote', second.id)
   await host.send('change', 'vote', first.id)
-  const migrated = new Promise<void>(resolve => guest.socket.once('room', () => resolve()))
+  const migrated = new Promise<void>(resolve => guest.socket.once('patch', () => resolve()))
   host.socket.disconnect()
   await migrated
   assert.equal(guest.room.host, guest.id)
+  assert.equal(guest.room.creator,'번개')
   assert.deepEqual(guest.room.people, [{id:guest.id,nickname:'번개 #2'}])
   assert.deepEqual(guest.room.votes, {[guest.id]: [second.id]})
 
@@ -175,8 +201,13 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
     const other=await connect()
     await other.send('enter',code,'임시 참가자')
     await other.send('change','vote',second.id)
+    // A vote immediately before start must be in the frozen results.
+    guest.socket.emit('change','vote',second.id)
     await guest.send('change','start')
     const race=guest.room.race!
+    assert.deepEqual(race.voters.map(v=>v.id),[guest.id,other.id])
+    assert.deepEqual(guest.room.votes[guest.id],[second.id])
+    assert.deepEqual(guest.room,other.room)
     await other.send('change','cancel','',race.start)
     await other.send('change','finish','',race.start)
     await guest.send('change','cancel','',race.start-1)
@@ -185,7 +216,8 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
     await guest.send('change','cancel','',race.start)
     assert.equal(guest.room.race,null)
     assert.equal(guest.room.players[0].rev,1)
-    assert.deepEqual(guest.room.votes,{[guest.id]:[first.id]})
+    assert.deepEqual(guest.room.votes,{[guest.id]:[second.id]})
+    await guest.send('change','vote',first.id)
   }
   const now = await guest.clock()
   await guest.send('change', 'start')
@@ -194,7 +226,7 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   assert.ok(started.race)
   assert.deepEqual(started.race.voters,[{id:guest.id,nickname:'번개 #2'}])
   const {start, end, seed} = started.race
-  assert.ok(start >= now)
+  assert.ok(start >= now+openingSeconds(2)*1000)
   const race = simulate(seed, 2)
   assert.ok(end >= start + race.duration * 1000)
   assert.ok(end < start + race.duration * 1000 + 5000)
@@ -208,6 +240,7 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   await spectator.send('enter', code)
   assert.match(spectator.room.people[1].nickname,/^게스트\d{4}$/)
   assert.deepEqual(spectator.room.race, started.race)
+  assert.equal(spectator.room.creator,'번개')
   assert.deepEqual(spectator.room, guest.room)
   assert.equal(guest.syncRequests.at(-1),spectator.id)
   assert.deepEqual(spectator.profiles, [])
@@ -233,6 +266,7 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   assert.equal(outsider.notices.length, 2)
 
   await outsider.send('enter', '')
+  assert.equal(outsider.room.creator,outsider.room.people[0].nickname)
   await outsider.send('change', 'profile', '', {name:'invalid revision'}, 3)
   await outsider.send('change', 'top', '', 0)
   assert.equal(outsider.room.players.length, players.length)
@@ -243,6 +277,18 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   await spectator.send('change','track','','desert')
   await outsider.send('change','track','','unknown')
   assert.equal(outsider.room.track,'coast')
+  for(const track of ['glacier','volcano','jungle'] as const){
+    await outsider.send('change','track','',track)
+    assert.equal(spectator.room.track,track)
+    await outsider.send('change','track','','toString')
+    assert.equal(outsider.room.track,track)
+    await outsider.send('change','start')
+    const round:NonNullable<Room['race']>=spectator.room.race!
+    assert.equal(round.track,track)
+    assert.equal(round.end-round.start,Math.ceil(simulate(round.seed,4,track).duration*1000)+1500)
+    await outsider.send('change','cancel','',round.start)
+    assert.equal(spectator.room.track,track)
+  }
   await outsider.send('change','track','','desert')
   assert.equal(spectator.room.track,'desert')
   const runner=outsider.room.players[0]
@@ -265,6 +311,8 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   assert.ok(outsider.room.race)
   await outsider.send('change','rematch','',round.start)
   assert.deepEqual(outsider.room,lobby)
+  assert.equal(outsider.snapshots,1)
+  assert.equal(spectator.snapshots,2)
   assert.deepEqual(spectator.room,lobby)
   assert.equal(lobby.track,'desert')
   await outsider.send('change','track','','coast')
@@ -277,4 +325,23 @@ test('room lifecycle, ephemeral profiles and synchronized race', {timeout: 20_00
   await outsider.send('change','reset')
   assert.equal(spectator.room.race,null)
   assert.ok(!spectator.room.players.some(p=>p.id===runner.id))
+
+  await spectator.send('change','track','','random')
+  assert.equal(outsider.room.track,'coast')
+  await outsider.send('change','track','','random')
+  for(let i=0;i<2;i++){
+    await outsider.send('change','start')
+    const draw:NonNullable<Room['race']>=outsider.room.race!
+    assert.ok(isTrack(draw.track))
+    assert.deepEqual(spectator.room.race,draw)
+    assert.equal(draw.end-draw.start,Math.ceil(simulate(draw.seed,4,draw.track).duration*1000)+1500)
+    const late=await connect()
+    await late.send('enter',outsider.room.code)
+    assert.deepEqual(late.room.race,draw)
+    await late.send('leave')
+    await outsider.send('change','finish','',draw.start)
+    await outsider.send('change','rematch','',draw.start)
+    assert.equal(spectator.room.track,'random')
+    assert.equal(spectator.room.race,null)
+  }
 })
